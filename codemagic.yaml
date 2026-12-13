@@ -2,13 +2,16 @@
 # Service: https://codemagic.io  — connect this GitHub repository there.
 #
 # One-time setup in Codemagic before the first run:
-#   1. Teams > Integrations > App Store Connect: add an API key (name it
-#      RVG_ASC, the same name used below) from App Store Connect >
-#      Users and Access > Integrations > App Store Connect API.
-#   2. Create the app record "RVG" with bundle ID com.inotro.erp in
-#      App Store Connect.
-#   3. In this file nothing else needs editing; Codemagic creates and
-#      manages the signing certificate and provisioning profile itself.
+#   1. Teams > Integrations > App Store Connect: add an API key named
+#      RVG_ASC (from App Store Connect > Users and Access > Integrations).
+#   2. In this app's Environment variables, create a group named rvg_ios
+#      with a SECURE variable CERTIFICATE_PRIVATE_KEY holding the full text of
+#      the private key file (the one that starts with
+#      "-----BEGIN RSA PRIVATE KEY-----"). Codemagic uses it to create the
+#      Apple distribution certificate for you.
+#   3. Make sure the bundle ID com.inotro.erp exists in App Store Connect.
+# The signing certificate and provisioning profile are then created and
+# reused automatically on every build.
 workflows:
   ios-release:
     name: RVG iOS (TestFlight)
@@ -17,13 +20,24 @@ workflows:
     integrations:
       app_store_connect: RVG_ASC
     environment:
+      groups:
+        - rvg_ios
       flutter: 3.32.8
       xcode: latest
       cocoapods: default
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.inotro.erp
+      vars:
+        BUNDLE_ID: com.inotro.erp
     scripts:
+      - name: Set up the keychain
+        script: keychain initialize
+      - name: Fetch or create the signing certificate and profile
+        script: |
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create \
+            --certificate-key=@env:CERTIFICATE_PRIVATE_KEY
+      - name: Add the certificates to the keychain
+        script: keychain add-certificates
       - name: Get packages
         script: flutter packages pub get
       - name: Apply signing to the Xcode project
