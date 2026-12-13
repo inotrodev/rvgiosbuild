@@ -1,0 +1,43 @@
+# Builds the iPhone app in the cloud (no Mac needed) and sends it to TestFlight.
+# Service: https://codemagic.io  — connect this GitHub repository there.
+#
+# One-time setup in Codemagic before the first run:
+#   1. Teams > Integrations > App Store Connect: add an API key (name it
+#      RVG_ASC, the same name used below) from App Store Connect >
+#      Users and Access > Integrations > App Store Connect API.
+#   2. Create the app record "RVG" with bundle ID com.inotro.erp in
+#      App Store Connect.
+#   3. In this file nothing else needs editing; Codemagic creates and
+#      manages the signing certificate and provisioning profile itself.
+workflows:
+  ios-release:
+    name: RVG iOS (TestFlight)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: RVG_ASC
+    environment:
+      flutter: 3.32.8
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.inotro.erp
+    scripts:
+      - name: Get packages
+        script: flutter packages pub get
+      - name: Apply signing to the Xcode project
+        script: xcode-project use-profiles
+      - name: Build the IPA
+        script: |
+          flutter build ipa --release \
+            --build-name=2.9.0 \
+            --build-number=$PROJECT_BUILD_NUMBER \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

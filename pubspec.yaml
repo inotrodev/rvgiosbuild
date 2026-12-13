@@ -1,0 +1,71 @@
+name: untitled
+description: "HOstel Management App"
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+# The following defines the version and build number for your application.
+# A version number is three numbers separated by dots, like 1.2.43
+# followed by an optional build number separated by a +.
+# Both the version and the builder number may be overridden in flutter
+# build by specifying --build-name and --build-number, respectively.
+# In Android, build-name is used as versionName while build-number used as versionCode.
+# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
+# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
+# Read more about iOS versioning at
+# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+# In Windows, build-name is used as the major, minor, and patch parts
+# of the product and file versions while build-number is used as the build suffix.
+version: 2.9.0+15
+
+environment:
+  sdk: '>=3.4.3 <4.0.0'
+
+# Dependencies specify other packages that your package needs in order to work.
+# To automatically upgrade your package dependencies to the latest versions
+# consider running `flutter pub upgrade --major-versions`. Alternatively,
+# dependencies can be manually updated by changing the version numbers below to
+# the latest version available on pub.dev. To see which dependencies have newer
+# versions available, run `flutter pub outdated`.
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+  flutter_launcher_icons: ^0.13.1
+  intl: ^0.18.0
+  odoo_rpc: ^0.5.4
+  shared_preferences: ^2.0.15 # or the latest version
+  http: ^1.2.1  # latest
+  path_provider: ^2.1.2     # updated
+  open_file: ^3.3.2         # updated
+  image_picker: ^1.0.7
+  html: ^0.15.0
+  # Pinned below 1.0.0: fl_chart 1.x calls Matrix4.translateByDouble /
+  # scaleByDouble, which don't exist in the vector_math version bundled
+  # with this project's Flutter SDK (3.32.8) despite fl_chart's declared
+  # minimum of 3.27.4.
+  fl_chart: ^0.71.0
+  url_launcher: ^6.3.2
+  razorpay_flutter: ^1.4.0
+  file_picker: ^8.1.2 # pick the PDF for WhatsApp bulk send
+
+  # updated version supporting Dart 3.x
+
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+flutter_icons:
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  image_path: "assets/icon/icon.png"
+flutter:
+  assets:
+    - assets/logo.png
+    - assets/rvg_hexagon_logo.png
+    - assets/rvg_logo_full.png
+
+  uses-material-design: true
+

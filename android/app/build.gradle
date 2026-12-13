@@ -1,0 +1,79 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def keyProperties = new Properties()
+def keyPropertiesFile = rootProject.file("key.properties")
+if (keyPropertiesFile.exists()) {
+    keyPropertiesFile.withReader("UTF-8") { reader ->
+        keyProperties.load(reader)
+    }
+    println("Loaded keystore file path: " + keyProperties['storeFile'])
+} else {
+    println("key.properties file NOT found!")
+}
+
+def flutterVersionCode =15
+def flutterVersionName = "2.9"
+
+android {
+    namespace = "com.inotro.erp" // Your app's unique namespace
+
+    compileSdk = 36
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled true
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    defaultConfig {
+        applicationId = "com.inotro.erp" // Your unique package name here (match namespace)
+        minSdk = 24 // Play automatic protection requires 24+
+        // Flutter 3.32.8's bundled default (flutter.targetSdkVersion) is API
+        // 35, but Play Console now requires targeting API 36 (Android 16).
+        // compileSdk is already 36 above, so this just raises the declared
+        // target to match — no code changes needed for that bump itself.
+        targetSdk = 36
+        versionCode = flutterVersionCode
+        versionName = flutterVersionName
+    }
+
+    signingConfigs {
+        release {
+            keyAlias keyProperties['keyAlias']
+            keyPassword keyProperties['keyPassword']
+            storeFile file(keyProperties['storeFile'])
+            storePassword keyProperties['storePassword']
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+
+            signingConfig signingConfigs.release  // Add this to sign release build
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
+    // Native background scheduling for the notice-check worker — the Flutter
+    // `workmanager` plugin was dropped because its background isolate never
+    // registers the app's other plugins (see NoticeCheckWorker.kt).
+    implementation "androidx.work:work-runtime-ktx:2.9.1"
+}
