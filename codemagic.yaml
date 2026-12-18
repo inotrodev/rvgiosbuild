@@ -23,7 +23,9 @@ workflows:
       groups:
         - rvg_ios
       flutter: 3.32.8
-      xcode: latest
+      # Keep on Xcode 26: apps built with the iOS 27 SDK (Xcode 27) crash on
+      # launch without the UIScene lifecycle, which Flutter 3.32.8 does not have.
+      xcode: 26.4
       cocoapods: default
       vars:
         BUNDLE_ID: com.inotro.erp
