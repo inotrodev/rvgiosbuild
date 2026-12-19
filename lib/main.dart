@@ -50,8 +50,8 @@ class _MyHomePageState extends State<MyHomePage> {
   // Same violet family used across the dashboard/interview flow, so the
   // login screen reads as part of the same themed app rather than the
   // older plain-blue look.
-  static const Color _brandPurple = Color(0xFF8B5CF6);
-  static const Color _brandPurpleDark = Color(0xFF6D3FC4);
+  static const Color _brandTeal = Color(0xFF0A7C82);
+  static const Color _brandNavy = Color(0xFF1F3A5F);
 
   bool _isLoading = false; // To show loading indicator
   bool _obscurePassword = true;
@@ -209,7 +209,7 @@ class _MyHomePageState extends State<MyHomePage> {
                   style: TextStyle(
                     fontSize: compact ? 20 : 24,
                     fontWeight: FontWeight.w800,
-                    color: _brandPurpleDark,
+                    color: _brandNavy,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -234,7 +234,7 @@ class _MyHomePageState extends State<MyHomePage> {
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
-                  color: _brandPurple.withOpacity(0.16),
+                  color: _brandTeal.withOpacity(0.16),
                   blurRadius: 24,
                   offset: const Offset(0, 10),
                 ),
@@ -291,7 +291,7 @@ class _MyHomePageState extends State<MyHomePage> {
                   height: 50,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _brandPurple,
+                      backgroundColor: _brandTeal,
                       foregroundColor: Colors.white,
                     ),
                     onPressed: _isLoading
@@ -407,7 +407,7 @@ class _LoginBrandPanel extends StatelessWidget {
       height: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF6D3FC4), Color(0xFF8B5CF6), Color(0xFFEC4899)],
+          colors: [Color(0xFF1F3A5F), Color(0xFF0A7C82), Color(0xFF0A7C82)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -463,8 +463,8 @@ class _BrandMark extends StatelessWidget {
 
   const _BrandMark({required this.size, required this.onDark});
 
-  static const Color _brandPurple = Color(0xFF8B5CF6);
-  static const Color _brandPurpleDark = Color(0xFF6D3FC4);
+  static const Color _brandTeal = Color(0xFF0A7C82);
+  static const Color _brandNavy = Color(0xFF1F3A5F);
 
   @override
   Widget build(BuildContext context) {
@@ -477,7 +477,7 @@ class _BrandMark extends StatelessWidget {
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: (onDark ? Colors.black : _brandPurple).withOpacity(0.20),
+            color: (onDark ? Colors.black : _brandTeal).withOpacity(0.20),
             blurRadius: size * 0.22,
             offset: Offset(0, size * 0.09),
           ),
@@ -493,7 +493,7 @@ class _BrandMark extends StatelessWidget {
             fontSize: size * 0.30,
             fontWeight: FontWeight.w900,
             letterSpacing: 0.5,
-            color: onDark ? _brandPurpleDark : Colors.white,
+            color: onDark ? _brandNavy : Colors.white,
           ),
         ),
       ),

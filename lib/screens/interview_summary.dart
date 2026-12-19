@@ -25,15 +25,15 @@ class InterviewSummaryScreen extends StatefulWidget {
 }
 
 class _InterviewSummaryScreenState extends State<InterviewSummaryScreen> {
-  static const Color _brandPurple = Color(0xFF8B5CF6);
-  static const Color _brandPurpleDark = Color(0xFF6D3FC4);
+  static const Color _brandTeal = Color(0xFF0A7C82);
+  static const Color _brandNavy = Color(0xFF1F3A5F);
 
   // Applications that have actually been through an interview — assigned
   // to an interviewer and progressed past "Validated By Admin".
   static const List<dynamic> _domain = [
     ['assigned_to', '!=', false],
     ['application_type', '=', 'New'],
-    ['current_term', '=', 41],
+    ['current_term', '=', 44],
     '|',
     '|',
     '|',
@@ -44,14 +44,14 @@ class _InterviewSummaryScreenState extends State<InterviewSummaryScreen> {
   ];
 
   static const List<Color> _palette = [
-    Color(0xFF8B5CF6),
-    Color(0xFF10B981),
-    Color(0xFFF59E0B),
-    Color(0xFFEF4444),
-    Color(0xFF3B82F6),
-    Color(0xFF06B6D4),
-    Color(0xFFEC4899),
-    Color(0xFF64748B),
+    Color(0xFF0A7C82),
+    Color(0xFFC99454),
+    Color(0xFF1F3A5F),
+    Color(0xFF8E5C32),
+    Color(0xFF4FA8AD),
+    Color(0xFFE0B77E),
+    Color(0xFF4A6D8C),
+    Color(0xFF0C464F),
   ];
 
   Color _paletteColor(int i) => _palette[i % _palette.length];
@@ -165,7 +165,7 @@ class _InterviewSummaryScreenState extends State<InterviewSummaryScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
-          BoxShadow(color: _brandPurple.withOpacity(0.10), blurRadius: 14, offset: const Offset(0, 8)),
+          BoxShadow(color: _brandTeal.withOpacity(0.10), blurRadius: 14, offset: const Offset(0, 8)),
         ],
       ),
       child: Column(
@@ -173,7 +173,7 @@ class _InterviewSummaryScreenState extends State<InterviewSummaryScreen> {
         children: [
           Row(
             children: [
-              Icon(icon, size: 22, color: _brandPurpleDark),
+              Icon(icon, size: 22, color: _brandNavy),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(title,
@@ -275,11 +275,11 @@ class _InterviewSummaryScreenState extends State<InterviewSummaryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Interview Summary'),
-        backgroundColor: _brandPurple,
+        backgroundColor: _brandTeal,
         foregroundColor: Colors.white,
         flexibleSpace: Container(
           decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [_brandPurple, _brandPurpleDark], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            gradient: LinearGradient(colors: [_brandTeal, _brandNavy], begin: Alignment.topLeft, end: Alignment.bottomRight),
           ),
         ),
         actions: [
@@ -325,21 +325,21 @@ class _InterviewSummaryScreenState extends State<InterviewSummaryScreen> {
                             title: 'Total Interviews Taken',
                             value: '$totalInterviews',
                             icon: Icons.record_voice_over_outlined,
-                            gradientColors: const [Color(0xFF8B5CF6), Color(0xFF6D3FC4)],
+                            gradientColors: const [Color(0xFF0A7C82), Color(0xFF1F3A5F)],
                           ),
                           const SizedBox(width: 12),
                           _summaryTile(
                             title: 'Interviewers',
                             value: '${stats.length}',
                             icon: Icons.groups_outlined,
-                            gradientColors: const [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
+                            gradientColors: const [Color(0xFF3B6088), Color(0xFF1F3A5F)],
                           ),
                           const SizedBox(width: 12),
                           _summaryTile(
                             title: 'Rank Holders Interviewed',
                             value: '$totalRankHolders',
                             icon: Icons.emoji_events_outlined,
-                            gradientColors: const [Color(0xFFF59E0B), Color(0xFFB45309)],
+                            gradientColors: const [Color(0xFFC99454), Color(0xFF8E5C32)],
                           ),
                         ],
                       ),

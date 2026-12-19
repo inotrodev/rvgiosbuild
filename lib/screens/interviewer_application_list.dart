@@ -28,8 +28,8 @@ class InterviewerApplicationList extends StatefulWidget {
 class _InterviewerApplicationListState extends State<InterviewerApplicationList> {
   // Same violet family as the Interviewer Dashboard, so this list reads
   // as part of the same themed flow rather than a plain generic list.
-  static const Color _brandPurple = Color(0xFF8B5CF6);
-  static const Color _brandPurpleDark = Color(0xFF6D3FC4);
+  static const Color _brandTeal = Color(0xFF0A7C82);
+  static const Color _brandNavy = Color(0xFF1F3A5F);
 
   late Future<List<dynamic>> _records;
   final _searchController = TextEditingController();
@@ -121,7 +121,7 @@ class _InterviewerApplicationListState extends State<InterviewerApplicationList>
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-              color: _brandPurple.withOpacity(0.14), blurRadius: 14, offset: const Offset(0, 6)),
+              color: _brandTeal.withOpacity(0.14), blurRadius: 14, offset: const Offset(0, 6)),
         ],
       ),
       child: TextField(
@@ -131,7 +131,7 @@ class _InterviewerApplicationListState extends State<InterviewerApplicationList>
           isDense: true,
           hintText: 'Search by name, form no, hostel or mobile',
           hintStyle: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
-          prefixIcon: const Icon(Icons.search, color: _brandPurple, size: 22),
+          prefixIcon: const Icon(Icons.search, color: _brandTeal, size: 22),
           suffixIcon: _query.isEmpty
               ? null
               : IconButton(
@@ -200,7 +200,7 @@ class _InterviewerApplicationListState extends State<InterviewerApplicationList>
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
-          BoxShadow(color: _brandPurple.withOpacity(0.10), blurRadius: 16, offset: const Offset(0, 8)),
+          BoxShadow(color: _brandTeal.withOpacity(0.10), blurRadius: 16, offset: const Offset(0, 8)),
         ],
       ),
       clipBehavior: Clip.antiAlias,
@@ -275,13 +275,13 @@ class _InterviewerApplicationListState extends State<InterviewerApplicationList>
                               const SizedBox(height: 10),
                               _coloredDetailRow(
                                 icon: Icons.numbers_outlined,
-                                color: _brandPurpleDark,
+                                color: _brandNavy,
                                 label: 'Form No',
                                 value: _val(r['form_no']),
                               ),
                               _coloredDetailRow(
                                 icon: Icons.apartment_outlined,
-                                color: _brandPurple,
+                                color: _brandTeal,
                                 label: 'Hostel',
                                 value: _val(r['hostel_name']),
                               ),
@@ -295,7 +295,7 @@ class _InterviewerApplicationListState extends State<InterviewerApplicationList>
                           ),
                         ),
                         const SizedBox(width: 4),
-                        Icon(Icons.chevron_right, color: _brandPurple.withOpacity(0.6), size: 26),
+                        Icon(Icons.chevron_right, color: _brandTeal.withOpacity(0.6), size: 26),
                       ],
                     ),
                   ),
@@ -314,12 +314,12 @@ class _InterviewerApplicationListState extends State<InterviewerApplicationList>
       appBar: AppBar(
         title: Text(widget.title,
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-        backgroundColor: _brandPurple,
+        backgroundColor: _brandTeal,
         foregroundColor: Colors.white,
         flexibleSpace: Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              colors: [_brandPurple, _brandPurpleDark],
+              colors: [_brandTeal, _brandNavy],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -352,10 +352,10 @@ class _InterviewerApplicationListState extends State<InterviewerApplicationList>
                       Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: _brandPurple.withOpacity(0.14),
+                          color: _brandTeal.withOpacity(0.14),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(Icons.people_alt_outlined, size: 15, color: _brandPurpleDark),
+                        child: const Icon(Icons.people_alt_outlined, size: 15, color: _brandNavy),
                       ),
                       const SizedBox(width: 8),
                       Text(
@@ -363,7 +363,7 @@ class _InterviewerApplicationListState extends State<InterviewerApplicationList>
                             ? '${records.length} applications'
                             : '${filtered.length} of ${records.length} applications',
                         style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w800, color: _brandPurpleDark),
+                            fontSize: 14, fontWeight: FontWeight.w800, color: _brandNavy),
                       ),
                     ],
                   ),

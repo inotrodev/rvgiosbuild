@@ -1,23 +1,22 @@
 import 'package:flutter/material.dart';
 
-/// Brand palette for the RVG Hostel app, inspired by the FretBox
-/// "Community Digital Assistant" look: bright sky blue, deep navy
-/// accents, soft light-blue surfaces and clear status colors.
+/// Brand palette for the RVG Hostel app, taken from the RVG hexagon logo:
+/// teal, navy and bronze-gold on warm off-white, with clear status colors.
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFF1E9FE0);
-  static const Color primaryDark = Color(0xFF0E6FA8);
-  static const Color primaryLight = Color(0xFF6FC6EF);
+  static const Color primary = Color(0xFF00727A);
+  static const Color primaryDark = Color(0xFF0C464F);
+  static const Color primaryLight = Color(0xFF4FA8AD);
 
-  static const Color navy = Color(0xFF14304D);
+  static const Color navy = Color(0xFF1B2A41);
 
-  static const Color background = Color(0xFFF3F9FD);
+  static const Color background = Color(0xFFF7F5F1);
   static const Color surface = Colors.white;
-  static const Color surfaceMuted = Color(0xFFEAF6FD);
+  static const Color surfaceMuted = Color(0xFFF3EEE6);
 
-  static const Color textPrimary = Color(0xFF16324F);
-  static const Color textSecondary = Color(0xFF5D7893);
+  static const Color textPrimary = Color(0xFF1B2A41);
+  static const Color textSecondary = Color(0xFF5F6B7A);
   static const Color textOnPrimary = Colors.white;
 
   static const Color success = Color(0xFF2FB170);
@@ -26,32 +25,31 @@ class AppColors {
   static const Color dangerLight = Color(0xFFFCEAE7);
   static const Color warning = Color(0xFFF5A623);
   static const Color warningLight = Color(0xFFFCF1DD);
-  static const Color info = Color(0xFF1E9FE0);
-  static const Color infoLight = Color(0xFFE3F3FC);
+  static const Color info = Color(0xFF00727A);
+  static const Color infoLight = Color(0xFFE0F0F0);
 
-  static const Color divider = Color(0xFFDCEBF5);
+  static const Color divider = Color(0xFFE7DFD3);
 
   /// Warm premium accent — used sparingly for badges/highlights that should
   /// pop against the primarily blue palette (e.g. "Admin" pills).
-  static const Color accentGold = Color(0xFFF6B93B);
+  static const Color accentGold = Color(0xFFC99454);
 
   static const LinearGradient headerGradient = LinearGradient(
-    colors: [Color(0xFF35B4EA), Color(0xFF1D7FC4)],
+    colors: [Color(0xFF25405F), Color(0xFF03727A)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
-  /// Deep indigo/violet — deliberately distinct from the student-facing
-  /// blue theme so admin-only sections read as a different "mode" at a
-  /// glance.
+  /// Deep navy, so admin-only sections read as a different "mode" from the
+  /// teal student-facing screens.
   static const LinearGradient adminGradient = LinearGradient(
-    colors: [Color(0xFF6C3EC9), Color(0xFF34206B)],
+    colors: [Color(0xFF2B4465), Color(0xFF152238)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient screenGradient = LinearGradient(
-    colors: [Color(0xFFEAF6FD), Color(0xFFFFFFFF)],
+    colors: [Color(0xFFF4EFE7), Color(0xFFFFFFFF)],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
   );

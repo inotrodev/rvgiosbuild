@@ -31,7 +31,7 @@ Color claimStateColor(String state) {
     case 'submitted':
       return AppColors.info;
     case 'approved':
-      return const Color(0xFF6366F1);
+      return const Color(0xFF2B5278);
     case 'paid':
       return AppColors.success;
     case 'rejected':

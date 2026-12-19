@@ -80,7 +80,7 @@ class _MessAdminScreenState extends State<MessAdminScreen> with SingleTickerProv
   Future<_StudentBalance>? _selectedStudentBalanceFuture;
 
   static const List<Color> _palette = [
-    Color(0xFF8B5CF6),
+    Color(0xFF0A7C82),
     Color(0xFF10B981),
     Color(0xFFF59E0B),
     Color(0xFFEF4444),
@@ -457,7 +457,7 @@ class _MessAdminScreenState extends State<MessAdminScreen> with SingleTickerProv
                   const SizedBox(width: 12),
                   Expanded(
                     child: _balanceTile('Taking Dinner', '$dinnerCount', Icons.nightlight_outlined,
-                        const [Color(0xFF6366F1), Color(0xFF4338CA)]),
+                        const [Color(0xFF2B5278), Color(0xFF152238)]),
                   ),
                 ],
               ),
@@ -1195,7 +1195,7 @@ class _MessAdminScreenState extends State<MessAdminScreen> with SingleTickerProv
                             'Meal Tokens',
                             '${balance.tokenBalance}',
                             Icons.confirmation_number_outlined,
-                            const [Color(0xFF8B5CF6), Color(0xFF6D3FC4)],
+                            const [Color(0xFF0A7C82), Color(0xFF1F3A5F)],
                           ),
                         ),
                         const SizedBox(width: 12),

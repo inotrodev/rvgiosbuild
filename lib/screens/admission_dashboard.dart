@@ -6,13 +6,13 @@ import 'package:untitled/theme/app_colors.dart';
 import 'package:untitled/widgets/app_widgets.dart';
 
 /// Admin "Level 1" admission dashboard — mirrors the Odoo `is.dashboard`
-/// tile layout for `student.application` (New Admission October-2026):
+/// tile layout for `student.application` (New Admission):
 /// one wide "Total Application Registered" tile, then a grid of
 /// state-filtered counts. Tapping a tile opens the matching filtered list
 /// via [AdmissionApplicationList].
 ///
 /// Every tile's domain is scoped to `application_type = 'New'` and
-/// `current_term = 41` (the October 2026 cycle), read directly off the
+/// `current_term = 44` (the Odoo record id of the admission term), as on the
 /// Odoo dashboard tile configs — this is hardcoded to that specific term
 /// for now, same as the Odoo side.
 class AdmissionDashboardScreen extends StatefulWidget {
@@ -62,7 +62,7 @@ class _AnalyticsData {
 class _AdmissionDashboardScreenState extends State<AdmissionDashboardScreen> {
   static const List<dynamic> _baseFilter = [
     ['application_type', '=', 'New'],
-    ['current_term', '=', 41],
+    ['current_term', '=', 44],
   ];
 
   static final List<_Tile> _secondaryTiles = [
@@ -100,7 +100,7 @@ class _AdmissionDashboardScreenState extends State<AdmissionDashboardScreen> {
       title: 'Hold',
       domain: [..._baseFilter, ['state', '=', 'Hold']],
       icon: Icons.pause_circle_outline,
-      color: const Color(0xFF8B5CF6),
+      color: const Color(0xFF0A7C82),
     ),
   ];
 
@@ -111,7 +111,7 @@ class _AdmissionDashboardScreenState extends State<AdmissionDashboardScreen> {
     Color(0xFF10B981),
     Color(0xFFF59E0B),
     Color(0xFFEF4444),
-    Color(0xFF8B5CF6),
+    Color(0xFF0A7C82),
     Color(0xFF06B6D4),
     Color(0xFFEC4899),
     Color(0xFF64748B),

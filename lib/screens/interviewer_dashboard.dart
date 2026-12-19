@@ -1,7 +1,7 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:untitled/screens/admission_dashboard.dart';
+import 'package:untitled/screens/interviewer_analytics.dart';
 import 'package:untitled/screens/interviewer_application_list.dart';
 import 'package:untitled/screens/profile.dart';
 import 'package:untitled/session_helper.dart';
@@ -11,10 +11,9 @@ import 'package:untitled/widgets/app_widgets.dart';
 
 /// Interviewer Dashboard — mirrors the Odoo `is.dashboard` "Interviewer
 /// Dashboard" view: three stat tiles (Total Submitted, Pending By
-/// Interviewer, Checked By Interviewer), a Male/Female-by-seat-type
-/// breakdown chart, plus hostel-wise, rank-wise and state-wise applicant
-/// analytics. Tapping a tile opens the matching filtered list, and each
-/// row in that list opens straight into the Interview Sheet.
+/// Interviewer, Checked By Interviewer) and the column-chart reports in
+/// `interviewer_analytics.dart`. Tapping a tile or a column opens the
+/// matching filtered list, and each row in that list opens straight into the Interview Sheet.
 ///
 /// A pure-interviewer account lands here directly after login (see
 /// `main.dart`), so this screen also carries its own navigation: a
@@ -28,37 +27,10 @@ class InterviewerDashboardScreen extends StatefulWidget {
   State<InterviewerDashboardScreen> createState() => _InterviewerDashboardScreenState();
 }
 
-class _GenderBreakdown {
-  final String category;
-  final int female;
-  final int male;
-
-  const _GenderBreakdown({required this.category, required this.female, required this.male});
-}
-
-class _CategoryCount {
-  final String label;
-  final int count;
-
-  const _CategoryCount(this.label, this.count);
-}
-
-class _AnalyticsData {
-  final List<_CategoryCount> hostelCounts;
-  final List<_CategoryCount> rankCounts;
-  final List<_CategoryCount> stateCounts;
-
-  const _AnalyticsData({
-    required this.hostelCounts,
-    required this.rankCounts,
-    required this.stateCounts,
-  });
-}
-
 class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen> {
   static const List<dynamic> _baseFilter = [
     ['application_type', '=', 'New'],
-    ['current_term', '=', 41],
+    ['current_term', '=', 44],
   ];
 
   // States reached once an application is at or past admin validation —
@@ -78,7 +50,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
 
   static const List<dynamic> _pendingDomain = [
     ['state', '=', 'Validated By Admin'],
-    ['current_term', '=', 41],
+    ['current_term', '=', 44],
   ];
 
   static const List<dynamic> _checkedDomain = [
@@ -86,31 +58,16 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
     ..._baseFilter,
   ];
 
-  // Fixed vivid palette cycled across chart categories (hostels, ranks,
-  // states) whose count/order isn't known ahead of time.
-  static const List<Color> _palette = [
-    Color(0xFF3B82F6),
-    Color(0xFF10B981),
-    Color(0xFFF59E0B),
-    Color(0xFFEF4444),
-    Color(0xFF8B5CF6),
-    Color(0xFF06B6D4),
-    Color(0xFFEC4899),
-    Color(0xFF64748B),
-  ];
-
-  Color _paletteColor(int i) => _palette[i % _palette.length];
-
   // Reference "student portal dashboard" colour scheme for the wide/
   // Windows layout: vivid violet sidebar + welcome banner, soft lavender
   // page background, white stat/chart cards.
-  static const Color _brandPurple = Color(0xFF8B5CF6);
-  static const Color _brandPurpleDark = Color(0xFF6D3FC4);
-  static const Color _softBg = Color(0xFFF5F1FE);
+  static const Color _brandTeal = Color(0xFF0A7C82);
+  static const Color _brandNavy = Color(0xFF1F3A5F);
+  static const Color _softBg = Color(0xFFF7F3EC);
 
   late Future<List<int>> _counts;
-  late Future<List<_GenderBreakdown>> _breakdown;
-  late Future<_AnalyticsData> _analytics;
+  late Future<List<Applicant>> _analytics;
+  bool _byGender = false;
   late Future<Map<String, dynamic>?> _userDetailsFuture;
   bool _refreshing = false;
 
@@ -118,22 +75,19 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
   void initState() {
     super.initState();
     _counts = _fetchCounts();
-    _breakdown = _fetchGenderBreakdown();
     _analytics = _fetchAnalytics();
     _userDetailsFuture = _fetchUserDetails();
   }
 
-  /// Re-runs every dashboard query (tiles, gender chart, hostel/rank/state
-  /// analytics) — used by the refresh button in the top bar / app bar.
+  /// Re-runs every dashboard query (tiles and analysis reports) — used by the refresh button in the top bar / app bar.
   Future<void> _refreshAll() async {
     setState(() {
       _refreshing = true;
       _counts = _fetchCounts();
-      _breakdown = _fetchGenderBreakdown();
       _analytics = _fetchAnalytics();
     });
     try {
-      await Future.wait([_counts, _breakdown, _analytics]);
+      await Future.wait([_counts, _analytics]);
     } catch (_) {
       // Errors already surface via each FutureBuilder's own ErrorView.
     }
@@ -184,100 +138,21 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
     }
   }
 
-  /// Odoo many2one/selection values come back as `[id, name]`; empty
-  /// groups come back as `false`.
-  String _groupLabel(dynamic v) {
-    if (v == null || v == false) return 'Unspecified';
-    if (v is List && v.length > 1) return v[1].toString();
-    return v.toString();
-  }
-
-  Future<List<_GenderBreakdown>> _fetchGenderBreakdown() async {
+  /// One fetch of the interviewer's working population; the analysis
+  /// reports are all calculated from it.
+  Future<List<Applicant>> _fetchAnalytics() async {
     try {
-      final result = await widget.client.callKw({
+      final rows = await widget.client.callKw({
         'model': 'student.application',
-        'method': 'read_group',
-        'args': [
-          _totalSubmittedDomain,
-          ['hostel_seat_type', 'gender'],
-          ['hostel_seat_type', 'gender'],
-        ],
-        'kwargs': {'lazy': false},
+        'method': 'search_read',
+        'args': [],
+        'kwargs': {
+          'domain': _totalSubmittedDomain,
+          'fields': Applicant.fields,
+          'limit': 5000,
+        },
       });
-
-      final pivot = <String, Map<String, int>>{};
-      for (final g in (result as List)) {
-        final seat = _groupLabel(g['hostel_seat_type']);
-        final gender = _groupLabel(g['gender']).toLowerCase();
-        final count = ((g['__count'] ?? 0) as num).toInt();
-        final bucket = pivot.putIfAbsent(seat, () => {'female': 0, 'male': 0});
-        if (gender.contains('female')) {
-          bucket['female'] = (bucket['female'] ?? 0) + count;
-        } else if (gender.contains('male')) {
-          bucket['male'] = (bucket['male'] ?? 0) + count;
-        }
-      }
-
-      final list = pivot.entries
-          .map((e) =>
-              _GenderBreakdown(category: e.key, female: e.value['female'] ?? 0, male: e.value['male'] ?? 0))
-          .where((b) => b.female + b.male > 0)
-          .toList();
-      list.sort((a, b) => (b.female + b.male).compareTo(a.female + a.male));
-      return list;
-    } catch (e) {
-      print('Error fetching interviewer gender breakdown: $e');
-      rethrow;
-    }
-  }
-
-  /// Server-side aggregation via `read_group` — counts applications in
-  /// the interviewer's working population by [field], sorted
-  /// highest-first. When [excludeUnspecified] is true, records with no
-  /// value on [field] are dropped entirely rather than shown as
-  /// "Unspecified".
-  Future<List<_CategoryCount>> _fetchGroupCounts(
-    String field, {
-    bool excludeUnspecified = false,
-  }) async {
-    final result = await widget.client.callKw({
-      'model': 'student.application',
-      'method': 'read_group',
-      'args': [
-        _totalSubmittedDomain,
-        [field],
-        [field],
-      ],
-      'kwargs': {},
-    });
-
-    final list = (result as List)
-        .where((g) => !excludeUnspecified || (g[field] != null && g[field] != false))
-        .map((g) => _CategoryCount(
-              _groupLabel(g[field]),
-              ((g['__count'] ?? g['${field}_count'] ?? 0) as num).toInt(),
-            ))
-        .where((c) => c.count > 0)
-        .toList();
-    list.sort((a, b) => b.count.compareTo(a.count));
-    return list;
-  }
-
-  Future<_AnalyticsData> _fetchAnalytics() async {
-    try {
-      final hostelFuture = _fetchGroupCounts('hostel_name');
-      final rankFuture = _fetchGroupCounts('ipc_inter_rank', excludeUnspecified: true);
-      final stateFuture = _fetchGroupCounts('personal_state_name', excludeUnspecified: true);
-
-      final hostelCounts = await hostelFuture;
-      final rankCounts = await rankFuture;
-      final stateCounts = await stateFuture;
-
-      return _AnalyticsData(
-        hostelCounts: hostelCounts,
-        rankCounts: rankCounts,
-        stateCounts: stateCounts,
-      );
+      return [for (final r in (rows as List)) Applicant.fromOdoo(r as Map)];
     } catch (e) {
       print('Error fetching interviewer analytics: $e');
       rethrow;
@@ -290,6 +165,24 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
       MaterialPageRoute(
         builder: (_) =>
             InterviewerApplicationList(client: widget.client, title: title, domain: domain),
+      ),
+    );
+  }
+
+  Widget _reports({required bool isWide}) {
+    return FutureBuilder<List<Applicant>>(
+      future: _analytics,
+      builder: (context, s) => _wrapAsyncChart(
+        s,
+        () => InterviewerAnalytics(
+          applicants: s.data!,
+          isWide: isWide,
+          byGender: _byGender,
+          onByGenderChanged: (v) => setState(() => _byGender = v),
+          onOpenGroup: (title, ids) => _openList(title, [
+            ['id', 'in', ids]
+          ]),
+        ),
       ),
     );
   }
@@ -396,303 +289,6 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
     );
   }
 
-  Widget _analyticsCard({
-    required String title,
-    required IconData icon,
-    required Widget child,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.10),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 22, color: AppColors.primaryDark),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 17.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          child,
-        ],
-      ),
-    );
-  }
-
-  Widget _legendRow(Color color, String label, int count) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-          ),
-          Text('$count',
-              style: const TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildChartCard(List<_GenderBreakdown> data) {
-    if (data.isEmpty) {
-      return _analyticsCard(
-        title: 'Applications by Gender & Seat Type',
-        icon: Icons.people_outline,
-        child: const EmptyState(message: 'No data yet', icon: Icons.bar_chart_outlined),
-      );
-    }
-
-    const female = Color(0xFFAED8EA);
-    const male = Color(0xFF1D7FC4);
-    final maxCount = data
-        .map((e) => e.female > e.male ? e.female : e.male)
-        .reduce((a, b) => a > b ? a : b)
-        .toDouble();
-
-    return _analyticsCard(
-      title: 'Applications by Gender & Seat Type',
-      icon: Icons.people_outline,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(width: 10, height: 10, decoration: const BoxDecoration(color: female, shape: BoxShape.circle)),
-              const SizedBox(width: 5),
-              const Text('Female', style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
-              const SizedBox(width: 14),
-              Container(width: 10, height: 10, decoration: const BoxDecoration(color: male, shape: BoxShape.circle)),
-              const SizedBox(width: 5),
-              const Text('Male', style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 200,
-            child: BarChart(
-              BarChartData(
-                maxY: maxCount * 1.25,
-                barTouchData: BarTouchData(enabled: false),
-                gridData: const FlGridData(show: false),
-                borderData: FlBorderData(show: false),
-                titlesData: FlTitlesData(
-                  leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 28,
-                      getTitlesWidget: (value, meta) {
-                        final i = value.toInt();
-                        if (i < 0 || i >= data.length) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            data[i].category,
-                            style: const TextStyle(
-                                fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                barGroups: [
-                  for (var i = 0; i < data.length; i++)
-                    BarChartGroupData(
-                      x: i,
-                      barsSpace: 6,
-                      barRods: [
-                        BarChartRodData(
-                            toY: data[i].female.toDouble(),
-                            color: female,
-                            width: 16,
-                            borderRadius: BorderRadius.circular(4)),
-                        BarChartRodData(
-                            toY: data[i].male.toDouble(),
-                            color: male,
-                            width: 16,
-                            borderRadius: BorderRadius.circular(4)),
-                      ],
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Vertical bar chart + legend — used for hostel-wise and state-wise
-  /// counts, where category order isn't inherently meaningful.
-  Widget _buildBarLegendCard({
-    required String title,
-    required IconData icon,
-    required List<_CategoryCount> data,
-  }) {
-    if (data.isEmpty) {
-      return _analyticsCard(
-        title: title,
-        icon: icon,
-        child: const EmptyState(message: 'No data yet', icon: Icons.bar_chart_outlined),
-      );
-    }
-
-    final top = data.take(8).toList();
-    final maxCount = top.map((e) => e.count).reduce((a, b) => a > b ? a : b).toDouble();
-
-    return _analyticsCard(
-      title: title,
-      icon: icon,
-      child: Column(
-        children: [
-          SizedBox(
-            height: 170,
-            child: BarChart(
-              BarChartData(
-                maxY: maxCount * 1.25,
-                barTouchData: BarTouchData(enabled: false),
-                titlesData: const FlTitlesData(show: false),
-                gridData: const FlGridData(show: false),
-                borderData: FlBorderData(show: false),
-                barGroups: [
-                  for (var i = 0; i < top.length; i++)
-                    BarChartGroupData(
-                      x: i,
-                      barRods: [
-                        BarChartRodData(
-                          toY: top[i].count.toDouble(),
-                          color: _paletteColor(i),
-                          width: 20,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (var i = 0; i < top.length; i++) _legendRow(_paletteColor(i), top[i].label, top[i].count),
-          if (data.length > top.length)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                '+${data.length - top.length} more',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: AppColors.textSecondary,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// Ranked horizontal-bar list — a more natural fit for an inherently
-  /// ordered category like rank than a plain vertical [BarChart].
-  Widget _buildRankedBarCard({
-    required String title,
-    required IconData icon,
-    required List<_CategoryCount> data,
-  }) {
-    if (data.isEmpty) {
-      return _analyticsCard(
-        title: title,
-        icon: icon,
-        child: const EmptyState(message: 'No data yet', icon: Icons.leaderboard_outlined),
-      );
-    }
-
-    final maxCount = data.map((e) => e.count).reduce((a, b) => a > b ? a : b);
-
-    return _analyticsCard(
-      title: title,
-      icon: icon,
-      child: Column(
-        children: [
-          for (var i = 0; i < data.length; i++)
-            Padding(
-              padding: EdgeInsets.only(bottom: i == data.length - 1 ? 0 : 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          data[i].label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${data[i].count}',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: _paletteColor(i),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: LinearProgressIndicator(
-                      value: maxCount == 0 ? 0 : data[i].count / maxCount,
-                      minHeight: 10,
-                      backgroundColor: _paletteColor(i).withOpacity(0.14),
-                      valueColor: AlwaysStoppedAnimation<Color>(_paletteColor(i)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   /// Shared loading/error handling for a chart's own `FutureBuilder`, so
   /// each chart cell in the wide-layout grid can resolve independently.
   Widget _wrapAsyncChart<T>(AsyncSnapshot<T> snapshot, Widget Function() builder) {
@@ -716,7 +312,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
         color: background ?? Colors.white,
         borderRadius: BorderRadius.circular(12),
         boxShadow: background == null
-            ? [BoxShadow(color: _brandPurple.withOpacity(0.08), blurRadius: 10, offset: const Offset(0, 4))]
+            ? [BoxShadow(color: _brandTeal.withOpacity(0.08), blurRadius: 10, offset: const Offset(0, 4))]
             : null,
       ),
       child: InkWell(
@@ -729,9 +325,9 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
               ? SizedBox(
                   width: 16,
                   height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: iconColor ?? _brandPurpleDark),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: iconColor ?? _brandNavy),
                 )
-              : Icon(Icons.refresh, size: 18, color: iconColor ?? _brandPurpleDark),
+              : Icon(Icons.refresh, size: 18, color: iconColor ?? _brandNavy),
         ),
       ),
     );
@@ -751,7 +347,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
               color: Colors.white,
               borderRadius: BorderRadius.circular(22),
               boxShadow: [
-                BoxShadow(color: _brandPurple.withOpacity(0.08), blurRadius: 10, offset: const Offset(0, 4)),
+                BoxShadow(color: _brandTeal.withOpacity(0.08), blurRadius: 10, offset: const Offset(0, 4)),
               ],
             ),
             child: const Row(
@@ -773,10 +369,10 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
               children: [
                 CircleAvatar(
                   radius: 24,
-                  backgroundColor: _brandPurple.withOpacity(0.15),
+                  backgroundColor: _brandTeal.withOpacity(0.15),
                   child: Text(initial,
                       style: const TextStyle(
-                          color: _brandPurpleDark, fontWeight: FontWeight.w800, fontSize: 18)),
+                          color: _brandNavy, fontWeight: FontWeight.w800, fontSize: 18)),
                 ),
                 const SizedBox(width: 12),
                 Column(
@@ -795,9 +391,9 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                 Container(
                   padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), boxShadow: [
-                    BoxShadow(color: _brandPurple.withOpacity(0.08), blurRadius: 10, offset: const Offset(0, 4)),
+                    BoxShadow(color: _brandTeal.withOpacity(0.08), blurRadius: 10, offset: const Offset(0, 4)),
                   ]),
-                  child: const Icon(Icons.notifications_outlined, size: 18, color: _brandPurpleDark),
+                  child: const Icon(Icons.notifications_outlined, size: 18, color: _brandNavy),
                 ),
               ],
             );
@@ -826,13 +422,13 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
           padding: const EdgeInsets.all(26),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [_brandPurple, _brandPurpleDark],
+              colors: [_brandTeal, _brandNavy],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(22),
             boxShadow: [
-              BoxShadow(color: _brandPurple.withOpacity(0.35), blurRadius: 20, offset: const Offset(0, 12)),
+              BoxShadow(color: _brandTeal.withOpacity(0.35), blurRadius: 20, offset: const Offset(0, 12)),
             ],
           ),
           child: ClipRRect(
@@ -901,7 +497,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                     Container(
                       padding: const EdgeInsets.all(7),
                       decoration: const BoxDecoration(
-                        gradient: LinearGradient(colors: [_brandPurple, _brandPurpleDark]),
+                        gradient: LinearGradient(colors: [_brandTeal, _brandNavy]),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(Icons.record_voice_over_outlined, size: 14, color: Colors.white),
@@ -927,7 +523,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                         title: 'Total Submitted Forms',
                         count: counts[0],
                         icon: Icons.send_outlined,
-                        gradientColors: const [Color(0xFF8B5CF6), Color(0xFF6D3FC4)],
+                        gradientColors: const [Color(0xFF0A7C82), Color(0xFF1F3A5F)],
                         onTap: () => _openList('Total Submitted Forms', _totalSubmittedDomain),
                       ),
                     ),
@@ -937,7 +533,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                         title: 'Pending By Interviewer',
                         count: counts[1],
                         icon: Icons.hourglass_empty_outlined,
-                        gradientColors: const [Color(0xFF6366F1), Color(0xFF4338CA)],
+                        gradientColors: const [Color(0xFF2B5278), Color(0xFF152238)],
                         showPendingBadge: true,
                         onTap: () => _openList('Pending By Interviewer', _pendingDomain),
                       ),
@@ -948,7 +544,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                         title: 'Checked By Interviewer',
                         count: counts[2],
                         icon: Icons.fact_check_outlined,
-                        gradientColors: const [Color(0xFFD946EF), Color(0xFFA21CAF)],
+                        gradientColors: const [Color(0xFFC99454), Color(0xFF8E5C32)],
                         onTap: () => _openList('Checked By Interviewer', _checkedDomain),
                       ),
                     ),
@@ -963,7 +559,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                         title: 'Total Submitted Forms',
                         count: counts[0],
                         icon: Icons.send_outlined,
-                        gradientColors: const [Color(0xFF8B5CF6), Color(0xFF6D3FC4)],
+                        gradientColors: const [Color(0xFF0A7C82), Color(0xFF1F3A5F)],
                         onTap: () => _openList('Total Submitted Forms', _totalSubmittedDomain),
                       ),
                     ),
@@ -973,7 +569,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                         title: 'Pending By Interviewer',
                         count: counts[1],
                         icon: Icons.hourglass_empty_outlined,
-                        gradientColors: const [Color(0xFF6366F1), Color(0xFF4338CA)],
+                        gradientColors: const [Color(0xFF2B5278), Color(0xFF152238)],
                         showPendingBadge: true,
                         onTap: () => _openList('Pending By Interviewer', _pendingDomain),
                       ),
@@ -985,109 +581,12 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                   title: 'Checked By Interviewer',
                   count: counts[2],
                   icon: Icons.fact_check_outlined,
-                  gradientColors: const [Color(0xFFD946EF), Color(0xFFA21CAF)],
+                  gradientColors: const [Color(0xFFC99454), Color(0xFF8E5C32)],
                   onTap: () => _openList('Checked By Interviewer', _checkedDomain),
                 ),
               ],
               const SizedBox(height: 24),
-              if (isWide) ...[
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: FutureBuilder<List<_GenderBreakdown>>(
-                          future: _breakdown,
-                          builder: (context, s) => _wrapAsyncChart(s, () => _buildChartCard(s.data!)),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: FutureBuilder<_AnalyticsData>(
-                          future: _analytics,
-                          builder: (context, s) => _wrapAsyncChart(
-                            s,
-                            () => _buildBarLegendCard(
-                              title: 'Applicants by Hostel',
-                              icon: Icons.apartment_outlined,
-                              data: s.data!.hostelCounts,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: FutureBuilder<_AnalyticsData>(
-                          future: _analytics,
-                          builder: (context, s) => _wrapAsyncChart(
-                            s,
-                            () => _buildRankedBarCard(
-                              title: 'Applicants by IPC/Inter Rank',
-                              icon: Icons.leaderboard_outlined,
-                              data: s.data!.rankCounts,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: FutureBuilder<_AnalyticsData>(
-                          future: _analytics,
-                          builder: (context, s) => _wrapAsyncChart(
-                            s,
-                            () => _buildBarLegendCard(
-                              title: 'Applicants by Home State',
-                              icon: Icons.map_outlined,
-                              data: s.data!.stateCounts,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ] else ...[
-                FutureBuilder<List<_GenderBreakdown>>(
-                  future: _breakdown,
-                  builder: (context, s) => _wrapAsyncChart(s, () => _buildChartCard(s.data!)),
-                ),
-                const SizedBox(height: 16),
-                FutureBuilder<_AnalyticsData>(
-                  future: _analytics,
-                  builder: (context, s) => _wrapAsyncChart(
-                    s,
-                    () => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildBarLegendCard(
-                          title: 'Applicants by Hostel',
-                          icon: Icons.apartment_outlined,
-                          data: s.data!.hostelCounts,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildRankedBarCard(
-                          title: 'Applicants by IPC/Inter Rank',
-                          icon: Icons.leaderboard_outlined,
-                          data: s.data!.rankCounts,
-                        ),
-                        const SizedBox(height: 16),
-                        _buildBarLegendCard(
-                          title: 'Applicants by Home State',
-                          icon: Icons.map_outlined,
-                          data: s.data!.stateCounts,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              _reports(isWide: isWide),
             ],
           ),
         );
@@ -1119,12 +618,12 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
         ),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: active ? _brandPurpleDark : Colors.white70),
+            Icon(icon, size: 22, color: active ? _brandNavy : Colors.white70),
             const SizedBox(width: 14),
             Text(
               label,
               style: TextStyle(
-                color: active ? _brandPurpleDark : Colors.white70,
+                color: active ? _brandNavy : Colors.white70,
                 fontSize: 15.5,
                 fontWeight: active ? FontWeight.w800 : FontWeight.w600,
               ),
@@ -1141,13 +640,13 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
       margin: const EdgeInsets.fromLTRB(16, 16, 0, 16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [_brandPurple, _brandPurpleDark],
+          colors: [_brandTeal, _brandNavy],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
         borderRadius: BorderRadius.circular(28),
         boxShadow: [
-          BoxShadow(color: _brandPurple.withOpacity(0.35), blurRadius: 24, offset: const Offset(0, 12)),
+          BoxShadow(color: _brandTeal.withOpacity(0.35), blurRadius: 24, offset: const Offset(0, 12)),
         ],
       ),
       child: ClipRRect(
@@ -1167,7 +666,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                 child: Image.asset(
                   'assets/rvg_hexagon_logo.png',
                   height: 90,
-                  errorBuilder: (_, __, ___) => const Icon(Icons.school, color: _brandPurple, size: 90),
+                  errorBuilder: (_, __, ___) => const Icon(Icons.school, color: _brandTeal, size: 90),
                 ),
               ),
             ),
@@ -1233,7 +732,7 @@ class _InterviewerDashboardScreenState extends State<InterviewerDashboardScreen>
                     ],
                   ),
                 ),
-                const InotroBrandFooter(dense: true, accentColor: _brandPurple),
+                const InotroBrandFooter(dense: true, accentColor: _brandTeal),
               ],
             ),
           );

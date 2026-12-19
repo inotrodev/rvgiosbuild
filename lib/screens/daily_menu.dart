@@ -63,7 +63,7 @@ Color _mealColor(String key) {
     case 'breakfast':
       return const Color(0xFFF59E0B);
     case 'dinner':
-      return const Color(0xFF6366F1);
+      return const Color(0xFF2B5278);
     default:
       return const Color(0xFF10B981);
   }

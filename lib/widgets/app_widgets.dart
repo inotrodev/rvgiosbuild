@@ -632,7 +632,7 @@ class _CelebrationDialogState extends State<CelebrationDialog> with SingleTicker
     Color(0xFFFACC15),
     Color(0xFF22C55E),
     Color(0xFF3B82F6),
-    Color(0xFF8B5CF6),
+    Color(0xFF0A7C82),
     Color(0xFFEC4899),
   ];
 

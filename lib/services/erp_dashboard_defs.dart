@@ -37,7 +37,7 @@ class ErpDashboards {
     title: 'Student Report',
     subtitle: 'New admission, renewal, exam basis, extension & live students',
     icon: Icons.school_outlined,
-    gradient: const [Color(0xFF6366F1), Color(0xFF4338CA)],
+    gradient: const [Color(0xFF2B5278), Color(0xFF152238)],
     model: 'student.student',
     baseCond: _live,
     headlineLabel: 'Live Students',
@@ -60,7 +60,7 @@ class ErpDashboards {
       TileSpec.count('All Student', Color(0xFFFF0040), icon: Icons.people_alt_outlined),
     ],
     trackers: const [
-      TrackerSpec('Live students out of all', 'Live Student', 'All Student', Color(0xFF6366F1)),
+      TrackerSpec('Live students out of all', 'Live Student', 'All Student', Color(0xFF2B5278)),
     ],
   );
 
@@ -252,7 +252,7 @@ class ErpDashboards {
     title: 'RVG Membership Dashboard',
     subtitle: 'Members, nominees and their status',
     icon: Icons.card_membership_outlined,
-    gradient: const [Color(0xFF8B5CF6), Color(0xFF5B21B6)],
+    gradient: const [Color(0xFF0A7C82), Color(0xFF0C464F)],
     model: 'rvg.master',
     modelHints: const ['RVG MASTER', 'rvg.master'],
     headlineLabel: 'Total Members',
@@ -301,7 +301,7 @@ class ErpDashboards {
       ChartSpec('Nominee Status', 'x_member_status', cond: _nomineeGroup),
     ],
     trackers: const [
-      TrackerSpec('Active members', 'Total Active Membership', 'Total Member', Color(0xFF8B5CF6)),
+      TrackerSpec('Active members', 'Total Active Membership', 'Total Member', Color(0xFF0A7C82)),
       TrackerSpec('Active nominees', 'Total Active Nominees', 'Total Nominees', Color(0xFF06B6D4)),
     ],
   );

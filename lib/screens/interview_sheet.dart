@@ -12,7 +12,7 @@ import 'package:untitled/widgets/app_widgets.dart';
 /// application form: a full read-only candidate profile (Profile,
 /// Family, Academics, Recommendation — the same tabs as the admin's
 /// Application Detail view), the editable admission questionnaire
-/// answers, and the interviewer's own marks and comments, with the same
+/// answers, and the interviewer's own assessment and comments, with the same
 /// two actions the Odoo form exposes (`save_interview_details`,
 /// `action_interview_approve`).
 class InterviewSheetScreen extends StatefulWidget {
@@ -33,8 +33,8 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     with SingleTickerProviderStateMixin {
   // Same violet family used across the Interviewer Dashboard flow, so
   // this screen reads as part of the same themed experience.
-  static const Color _brandPurple = Color(0xFF8B5CF6);
-  static const Color _brandPurpleDark = Color(0xFF6D3FC4);
+  static const Color _brandTeal = Color(0xFF0A7C82);
+  static const Color _brandNavy = Color(0xFF1F3A5F);
 
   static const List<String> _fields = [
     // Profile / header
@@ -79,8 +79,8 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     'x_question_6', 'x_question_7', 'x_question_8', 'x_question_9',
     // Interview assessment
     'x_basic_eligibilty', 'x_local_guardian', 'x_introducer_recommendation',
-    'x_basis_interview_profile', 'interviewer_comments', 'interview_obtain_marks',
-    'interviewer_mark_range', 'cgpa', 'assigned_to',
+    'x_basis_interview_profile', 'interviewer_comments', 'assigned_to',
+    'interview_obtain_marks',
   ];
 
   static const List<MapEntry<String, String>> _questions = [
@@ -102,7 +102,6 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
   final Map<String, TextEditingController> _questionControllers = {
     for (final q in _questions) q.key: TextEditingController(),
   };
-  final _marksController = TextEditingController();
   final _commentsController = TextEditingController();
 
   // Odoo defines these as Selection fields (fixed dropdown options), not
@@ -119,29 +118,24 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
   bool _saving = false;
   String _state = '';
 
-  // CGPA is only ever recomputed by the `_interview_onchange` handler on
-  // the Odoo side, which the web client triggers automatically when a
-  // user edits `interview_obtain_marks` in the form. A direct RPC
-  // `write()` (what this app does) never fires onchange handlers, and
-  // Odoo's RPC layer refuses to call private (underscore-prefixed)
-  // methods directly anyway — so the formula is replicated in Dart below
-  // and written alongside the marks, rather than relying on the server
-  // to recompute it. Values needed for the formula are cached here from
-  // the initial fetch since `_collectEditableValues()` doesn't have
-  // direct access to the loaded record map.
+  // Marks aren't entered in the app, but Odoo validates on them, so every
+  // interview gets this many unless the record already has its own.
+  static const double _defaultInterviewMarks = 50;
+
+  // Read from the record for the CGPA calculation on submit.
+  double _interviewMarks = _defaultInterviewMarks;
   double _ipccAverage = 0;
   int _ipcRank = 0;
   String _passedSingleAttempt = '';
-  String? _cgpaDisplay;
 
   late Future<Map<String, dynamic>?> _userDetailsFuture;
 
-  // Tab index of "Assessment & Marks" — Final Submit only makes sense to
+  // Tab index of "Interviewer Sheet" — Final Submit only makes sense to
   // show while the interviewer is actually on that tab, so this needs an
   // explicit TabController (rather than DefaultTabController) so the
   // Scaffold's bottomNavigationBar — a sibling of the tabs, not a
   // descendant — can react to the selected index.
-  static const int _assessmentTabIndex = 5;
+  static const int _assessmentTabIndex = 0;
   late final TabController _tabController;
 
   @override
@@ -152,16 +146,16 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     _tabController = TabController(length: 7, vsync: this)..addListener(() => setState(() {}));
   }
 
-  // Shown as the "Assigned To" value in the Assessment & Marks tab
+  // Shown as the "Assigned To" value in the Interviewer Sheet tab
   // before the record has ever been saved — a preview of the res.users
   // this application will actually be assigned to, since
-  // `_computeDerivedMarksFields` sets `assigned_to` to the logged-in
+  // `_collectEditableValues` sets `assigned_to` to the logged-in
   // interviewer the same way Odoo's own onchange does.
   String _loggedInUserName = '';
 
   /// The logged-in interviewer's own name — shown in the top bar,
   /// consistent with how the Interviewer Dashboard shows it, and as the
-  /// default "Assigned To" preview in the Assessment & Marks tab.
+  /// default "Assigned To" preview in the Interviewer Sheet tab.
   Future<Map<String, dynamic>?> _fetchUserDetails() async {
     try {
       final userId = await SessionHelper.getUserId();
@@ -191,7 +185,6 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     for (final c in _questionControllers.values) {
       c.dispose();
     }
-    _marksController.dispose();
     _commentsController.dispose();
     _tabController.dispose();
     super.dispose();
@@ -211,7 +204,6 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     for (final q in _questions) {
       _questionControllers[q.key]!.text = _val(record[q.key]);
     }
-    _marksController.text = _val(record['interview_obtain_marks']);
     _commentsController.text = _val(record['interviewer_comments']);
     _basicEligibility = _optionOrNull(_val(record['x_basic_eligibilty']), _eligibilityOptions);
     _localGuardian = _optionOrNull(_val(record['x_local_guardian']), _eligibilityOptions);
@@ -220,39 +212,12 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     _overallAssessment =
         _optionOrNull(_val(record['x_basis_interview_profile']), _assessmentOptions);
     _state = _val(record['state']);
-    _cgpaDisplay = _val(record['cgpa']);
+    final storedMarks = double.tryParse(_val(record['interview_obtain_marks'])) ?? 0;
+    _interviewMarks = storedMarks > 0 ? storedMarks : _defaultInterviewMarks;
     _ipccAverage = double.tryParse(_val(record['ipcc_average'])) ?? 0;
     _ipcRank = int.tryParse(_val(record['ipc_inter_rank'])) ?? 0;
     _passedSingleAttempt = _val(record['passed_single_attempt']);
-
     return record;
-  }
-
-  /// Replicates `_interview_onchange` exactly: 75/25 weighting between
-  /// academic average and interview marks, a flat 75-base override for
-  /// applicants with a positive IPC/Inter rank, and a 10-point penalty
-  /// for not passing in a single attempt. Returns the fields Odoo's
-  /// handler would have written — empty if marks are still 0, since the
-  /// original only touches these fields inside its `if marks > 0` guard.
-  Map<String, dynamic> _computeDerivedMarksFields(double marks) {
-    if (marks <= 0) return {};
-
-    var cgpa = (_ipccAverage * 0.75) + (marks * 0.25);
-    if (_ipcRank > 0) {
-      cgpa = 75 + (marks * 0.25);
-    }
-    if (_passedSingleAttempt == 'No') {
-      cgpa = cgpa - 10;
-    }
-
-    final fields = <String, dynamic>{
-      'interview_percentage': marks * 0.25,
-      'total_group_obtain_mark': _ipccAverage,
-      'cgpa': cgpa,
-    };
-    final userId = widget.client.sessionId?.userId;
-    if (userId != null) fields['assigned_to'] = userId;
-    return fields;
   }
 
   /// Odoo many2one values come back as `[id, name]`; empty fields as `false`.
@@ -275,7 +240,7 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     return d.toStringAsFixed(2);
   }
 
-  /// Keeps the dropdown from crashing if the stored value doesn't match one
+  /// Ignores a stored value that doesn't match one
   /// of the known Selection options exactly (e.g. unset, or a stray legacy
   /// value) — falls back to unselected rather than throwing.
   String? _optionOrNull(String value, List<String> options) {
@@ -310,33 +275,40 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     return '';
   }
 
+  /// Repeats Odoo's `_interview_onchange`, which a direct write() skips:
+  /// 75% academics + 25% marks, a flat 75 base for rank holders, and 10
+  /// points off for not passing in a single attempt.
+  Map<String, dynamic> _marksFields() {
+    final weighted = _interviewMarks * 0.25;
+    var cgpa = (_ipcRank > 0 ? 75 : _ipccAverage * 0.75) + weighted;
+    if (_passedSingleAttempt == 'No') cgpa -= 10;
+    return {
+      'interview_obtain_marks': _interviewMarks,
+      'interview_percentage': weighted,
+      'total_group_obtain_mark': _ipccAverage,
+      'cgpa': cgpa,
+    };
+  }
+
   Map<String, dynamic> _collectEditableValues() {
-    final marks = double.tryParse(_marksController.text.trim()) ?? 0;
     final values = <String, dynamic>{
-      'interview_obtain_marks': marks,
       'interviewer_comments': _commentsController.text.trim(),
       'x_basic_eligibilty': _basicEligibility ?? false,
       'x_local_guardian': _localGuardian ?? false,
       'x_introducer_recommendation': _introducerRecommendation ?? false,
       'x_basis_interview_profile': _overallAssessment ?? false,
-      ..._computeDerivedMarksFields(marks),
+      ..._marksFields(),
     };
+    // A direct write() skips Odoo's onchange, so record the interviewer here.
+    final userId = widget.client.sessionId?.userId;
+    if (userId != null) values['assigned_to'] = userId;
     for (final q in _questions) {
       values[q.key] = _questionControllers[q.key]!.text.trim();
     }
     return values;
   }
 
-  /// Mirrors `_interview_onchange`'s own guard (`> 100` raises
-  /// `ValidationError`) — checked client-side so the interviewer gets
-  /// immediate feedback instead of a round trip to the server.
-  String? _marksValidationError() {
-    final marks = double.tryParse(_marksController.text.trim()) ?? 0;
-    if (marks > 100) return 'Interview marks cannot exceed 100.';
-    return null;
-  }
-
-  /// Every field in the Assessment & Marks tab is mandatory except
+  /// Every field in the Interviewer Sheet tab is mandatory except
   /// Interviewer Comments — checked client-side before Final Submit so
   /// the interviewer sees exactly what's missing instead of a generic
   /// server error.
@@ -346,8 +318,6 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     if (_localGuardian == null) missing.add('Local Guardian');
     if (_introducerRecommendation == null) missing.add('Introducer/Recommendation');
     if (_overallAssessment == null) missing.add('Overall Assessment');
-    final marks = double.tryParse(_marksController.text.trim()) ?? 0;
-    if (marks <= 0) missing.add('Interview Obtain Marks');
     if (missing.isEmpty) return null;
     return 'Please fill in: ${missing.join(', ')}';
   }
@@ -374,11 +344,6 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
   }
 
   Future<void> _finalSubmit() async {
-    final rangeError = _marksValidationError();
-    if (rangeError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(rangeError)));
-      return;
-    }
     final missingError = _requiredFieldsError();
     if (missingError != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(missingError)));
@@ -388,7 +353,6 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     setState(() => _saving = true);
     final ok = await _writeEditableValues();
     if (ok) {
-      _refreshLocalCgpaDisplay();
       try {
         await widget.client.callKw({
           'model': 'student.application',
@@ -424,16 +388,6 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     if (mounted) setState(() => _saving = false);
   }
 
-  /// Updates the on-screen CGPA immediately from the locally-computed
-  /// value after a successful save, without a server round trip.
-  void _refreshLocalCgpaDisplay() {
-    final marks = double.tryParse(_marksController.text.trim()) ?? 0;
-    final derived = _computeDerivedMarksFields(marks);
-    if (derived.containsKey('cgpa') && mounted) {
-      setState(() => _cgpaDisplay = derived['cgpa'].toString());
-    }
-  }
-
   Widget _chip(String label) {
     if (label.isEmpty) return const SizedBox.shrink();
     return Container(
@@ -448,10 +402,10 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
   }
 
   /// Label text with a red "*" appended when [required] is true — used
-  /// on every field in the Assessment & Marks tab except comments.
+  /// on every field in the Interviewer Sheet tab except comments.
   Widget _fieldLabel(String label, bool required) {
-    return RichText(
-      text: TextSpan(
+    return Text.rich(
+      TextSpan(
         style: const TextStyle(
             fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
         children: [
@@ -463,30 +417,86 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     );
   }
 
-  Widget _labeledDropdown(
+  static const Map<String, Color> _optionColors = {
+    'Eligible': AppColors.success,
+    'Doubtful': Color(0xFFC99454),
+    'Not Eligible': AppColors.danger,
+    'Recommended': AppColors.success,
+    'Subject To Further Review': Color(0xFFC99454),
+  };
+
+  /// A tick box per option. Only one can be ticked; tapping the ticked one
+  /// clears it.
+  Widget _labeledCheckboxes(
     String label,
     String? value,
     List<String> options,
-    ValueChanged<String?> onChanged, {
-    bool isLast = false,
-    bool required = false,
-  }) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
+    ValueChanged<String?> onChanged,
+  ) {
+    final chosen = _optionColors[value];
+
+    Widget option(String text) {
+      final selected = value == text;
+      final color = _optionColors[text] ?? _brandTeal;
+      return InkWell(
+        onTap: () => onChanged(selected ? null : text),
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.only(right: 12),
+          decoration: BoxDecoration(
+            color: selected ? color.withOpacity(0.14) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: selected ? color : color.withOpacity(0.30),
+                width: selected ? 1.6 : 1),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Checkbox(
+                value: selected,
+                activeColor: color,
+                side: BorderSide(color: color, width: 1.6),
+                visualDensity: VisualDensity.compact,
+                onChanged: (checked) => onChanged(checked == true ? text : null),
+              ),
+              Flexible(
+                child: Text(text,
+                    style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        color: AppColors.textPrimary)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: (chosen ?? _brandTeal).withOpacity(0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: (chosen ?? _brandTeal).withOpacity(0.22)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _fieldLabel(label, required),
-          const SizedBox(height: 6),
-          DropdownButtonFormField<String>(
-            value: value,
-            isExpanded: true,
-            decoration: const InputDecoration(isDense: true),
-            hint: const Text('Select'),
-            items: [
-              for (final option in options) DropdownMenuItem(value: option, child: Text(option)),
+          Row(
+            children: [
+              Expanded(child: _fieldLabel(label, true)),
+              if (chosen != null)
+                Icon(Icons.check_circle, size: 18, color: chosen),
             ],
-            onChanged: onChanged,
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [for (final text in options) option(text)],
           ),
         ],
       ),
@@ -527,7 +537,7 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     required String title,
     required IconData icon,
     required List<Widget> children,
-    Color accentColor = _brandPurpleDark,
+    Color accentColor = _brandNavy,
   }) {
     return Container(
       width: double.infinity,
@@ -590,7 +600,7 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
   /// the read-only tabs uses this so the sheet reads as colourful rather
   /// than a plain list. Returns `null` (and is filtered out) when there's
   /// no value.
-  Widget? _row(IconData icon, String label, dynamic value, {Color color = _brandPurpleDark}) {
+  Widget? _row(IconData icon, String label, dynamic value, {Color color = _brandNavy}) {
     final v = _val(value);
     if (v.isEmpty) return null;
     return Padding(
@@ -704,15 +714,15 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     return _sectionCard(
       title: 'Academic Snapshot',
       icon: Icons.insights_outlined,
-      accentColor: _brandPurple,
+      accentColor: _brandTeal,
       children: [
         Row(
           children: [
-            stat('GROUP I %', group1, const [Color(0xFF3B82F6), Color(0xFF2563EB)], Icons.looks_one_outlined),
+            stat('GROUP I %', group1, const [Color(0xFF3B6088), Color(0xFF1F3A5F)], Icons.looks_one_outlined),
             const SizedBox(width: 12),
-            stat('GROUP II %', group2, const [Color(0xFF10B981), Color(0xFF059669)], Icons.looks_two_outlined),
+            stat('GROUP II %', group2, const [Color(0xFF0A7C82), Color(0xFF0C5D63)], Icons.looks_two_outlined),
             const SizedBox(width: 12),
-            stat('AVERAGE %', avg, const [_brandPurple, _brandPurpleDark], Icons.emoji_events_outlined),
+            stat('AVERAGE %', avg, const [_brandTeal, _brandNavy], Icons.emoji_events_outlined),
           ],
         ),
         if (rank.isNotEmpty || passedSingle.isNotEmpty) ...[
@@ -722,7 +732,7 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
             runSpacing: 10,
             children: [
               if (rank.isNotEmpty)
-                _pillBadge(Icons.leaderboard_outlined, 'IPC/Inter Rank: $rank', const Color(0xFFF59E0B)),
+                _pillBadge(Icons.leaderboard_outlined, 'IPC/Inter Rank: $rank', const Color(0xFFC99454)),
               if (passedSingle.isNotEmpty)
                 _pillBadge(
                   Icons.check_circle_outline,
@@ -741,23 +751,24 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
     // Rank holders get a distinct gold accent — a different colour so
     // they stand out at a glance in the list of interviews.
     final borderColor = isRankHolder ? AppColors.accentGold : Colors.white.withOpacity(0.6);
+    final narrow = MediaQuery.sizeOf(context).width < 600;
 
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(narrow ? 12 : 18),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: isRankHolder
-              ? const [_brandPurple, Color(0xFFB8860B)]
-              : const [_brandPurple, _brandPurpleDark],
+              ? const [_brandTeal, Color(0xFFB8860B)]
+              : const [_brandTeal, _brandNavy],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-              color: _brandPurpleDark.withOpacity(0.30), blurRadius: 18, offset: const Offset(0, 9)),
+              color: _brandNavy.withOpacity(0.30), blurRadius: 18, offset: const Offset(0, 9)),
         ],
       ),
       child: Row(
@@ -770,25 +781,25 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
               border: Border.all(color: borderColor, width: 3),
             ),
             child: CircleAvatar(
-              radius: 60,
+              radius: narrow ? 36 : 60,
               backgroundColor: Colors.white,
               backgroundImage: _decodeImage(r['student_image']),
               child: _decodeImage(r['student_image']) == null
-                  ? const Icon(Icons.person, size: 62, color: _brandPurple)
+                  ? Icon(Icons.person, size: narrow ? 40 : 62, color: _brandTeal)
                   : null,
             ),
           ),
-          const SizedBox(width: 18),
+          SizedBox(width: narrow ? 12 : 18),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   _fullName(r).toUpperCase(),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: 0.3),
+                  style: TextStyle(
+                      color: Colors.white, fontSize: narrow ? 17 : 21, fontWeight: FontWeight.w800, letterSpacing: 0.3),
                 ),
                 const SizedBox(height: 4),
                 Text(_val(r['email']),
@@ -838,44 +849,44 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
       _infoSectionCard(
         title: 'Admission Details',
         icon: Icons.school_outlined,
-        accentColor: _brandPurple,
+        accentColor: _brandTeal,
         rows: [
-          _row(Icons.category_outlined, 'Application Type', r['application_type'], color: _brandPurple),
-          _row(Icons.apartment_outlined, 'Hostel', r['hostel_name'], color: _brandPurple),
-          _row(Icons.calendar_month_outlined, 'Admission Term', r['current_term'], color: _brandPurple),
-          _row(Icons.king_bed_outlined, 'Seat Type', r['hostel_seat_type'], color: _brandPurple),
-          _row(Icons.volunteer_activism_outlined, 'Donor Name', r['donor_name'], color: _brandPurple),
-          _row(Icons.folder_outlined, 'Folio Number', r['folio_number'], color: _brandPurple),
-          _row(Icons.card_giftcard_outlined, 'Needs Scholarship', r['scholarship_required'], color: _brandPurple),
-          _row(Icons.card_giftcard_outlined, 'Scholarship Type', r['scholarship_type'], color: _brandPurple),
+          _row(Icons.category_outlined, 'Application Type', r['application_type'], color: _brandTeal),
+          _row(Icons.apartment_outlined, 'Hostel', r['hostel_name'], color: _brandTeal),
+          _row(Icons.calendar_month_outlined, 'Admission Term', r['current_term'], color: _brandTeal),
+          _row(Icons.king_bed_outlined, 'Seat Type', r['hostel_seat_type'], color: _brandTeal),
+          _row(Icons.volunteer_activism_outlined, 'Donor Name', r['donor_name'], color: _brandTeal),
+          _row(Icons.folder_outlined, 'Folio Number', r['folio_number'], color: _brandTeal),
+          _row(Icons.card_giftcard_outlined, 'Needs Scholarship', r['scholarship_required'], color: _brandTeal),
+          _row(Icons.card_giftcard_outlined, 'Scholarship Type', r['scholarship_type'], color: _brandTeal),
         ],
       ),
       _infoSectionCard(
         title: 'Personal Details',
         icon: Icons.badge_outlined,
-        accentColor: const Color(0xFFEC4899),
+        accentColor: const Color(0xFFAA7540),
         rows: [
-          _row(Icons.cake_outlined, 'Date of Birth', r['date_of_birth'], color: const Color(0xFFEC4899)),
-          _row(Icons.numbers_outlined, 'Age', r['age'], color: const Color(0xFFEC4899)),
-          _row(Icons.wc_outlined, 'Gender', r['gender'], color: const Color(0xFFEC4899)),
-          _row(Icons.bloodtype_outlined, 'Blood Group', r['blood_group'], color: const Color(0xFFEC4899)),
-          _row(Icons.place_outlined, 'Native Place', r['x_native_place'], color: const Color(0xFFEC4899)),
-          _row(Icons.credit_card_outlined, 'PAN Card', r['pan_card_no'], color: const Color(0xFFEC4899)),
-          _row(Icons.badge_outlined, 'Aadhar Card', r['aadhar_card_no'], color: const Color(0xFFEC4899)),
+          _row(Icons.cake_outlined, 'Date of Birth', r['date_of_birth'], color: const Color(0xFFAA7540)),
+          _row(Icons.numbers_outlined, 'Age', r['age'], color: const Color(0xFFAA7540)),
+          _row(Icons.wc_outlined, 'Gender', r['gender'], color: const Color(0xFFAA7540)),
+          _row(Icons.bloodtype_outlined, 'Blood Group', r['blood_group'], color: const Color(0xFFAA7540)),
+          _row(Icons.place_outlined, 'Native Place', r['x_native_place'], color: const Color(0xFFAA7540)),
+          _row(Icons.credit_card_outlined, 'PAN Card', r['pan_card_no'], color: const Color(0xFFAA7540)),
+          _row(Icons.badge_outlined, 'Aadhar Card', r['aadhar_card_no'], color: const Color(0xFFAA7540)),
         ],
       ),
       _infoSectionCard(
         title: 'Contact Details',
         icon: Icons.contact_phone_outlined,
-        accentColor: const Color(0xFF14B8A6),
+        accentColor: const Color(0xFF0F8A90),
         rows: [
-          _row(Icons.phone_outlined, 'Mobile', r['mobile_no'], color: const Color(0xFF14B8A6)),
-          _row(Icons.email_outlined, 'Email', r['email'], color: const Color(0xFF14B8A6)),
-          _row(Icons.home_outlined, 'Address', r['correspondance_address'], color: const Color(0xFF14B8A6)),
-          _row(Icons.location_city_outlined, 'City', r['personal_city'], color: const Color(0xFF14B8A6)),
-          _row(Icons.map_outlined, 'District', r['personal_district'], color: const Color(0xFF14B8A6)),
-          _row(Icons.flag_outlined, 'State', r['personal_state_name'], color: const Color(0xFF14B8A6)),
-          _row(Icons.markunread_mailbox_outlined, 'Pincode', r['personal_pincode'], color: const Color(0xFF14B8A6)),
+          _row(Icons.phone_outlined, 'Mobile', r['mobile_no'], color: const Color(0xFF0F8A90)),
+          _row(Icons.email_outlined, 'Email', r['email'], color: const Color(0xFF0F8A90)),
+          _row(Icons.home_outlined, 'Address', r['correspondance_address'], color: const Color(0xFF0F8A90)),
+          _row(Icons.location_city_outlined, 'City', r['personal_city'], color: const Color(0xFF0F8A90)),
+          _row(Icons.map_outlined, 'District', r['personal_district'], color: const Color(0xFF0F8A90)),
+          _row(Icons.flag_outlined, 'State', r['personal_state_name'], color: const Color(0xFF0F8A90)),
+          _row(Icons.markunread_mailbox_outlined, 'Pincode', r['personal_pincode'], color: const Color(0xFF0F8A90)),
         ],
       ),
     ];
@@ -891,32 +902,32 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
       _infoSectionCard(
         title: 'Parent Details',
         icon: Icons.family_restroom_outlined,
-        accentColor: const Color(0xFFF59E0B),
+        accentColor: const Color(0xFFC99454),
         rows: [
-          _row(Icons.man_outlined, "Father's Name", r['fathers_name'], color: const Color(0xFFF59E0B)),
-          _row(Icons.work_outline, "Father's Occupation", r['fathers_occupation'], color: const Color(0xFFF59E0B)),
-          _row(Icons.phone_outlined, "Father's Mobile", r['father_mobile_no'], color: const Color(0xFFF59E0B)),
-          _row(Icons.email_outlined, "Father's Email", r['email_id_fathers'], color: const Color(0xFFF59E0B)),
-          _row(Icons.woman_outlined, "Mother's Name", r['mothers_name'], color: const Color(0xFFF59E0B)),
-          _row(Icons.work_outline, "Mother's Occupation", r['mothers_occupation'], color: const Color(0xFFF59E0B)),
-          _row(Icons.phone_outlined, "Mother's Mobile", r['mother_mobile_no'], color: const Color(0xFFF59E0B)),
-          _row(Icons.email_outlined, "Mother's Email", r['email_id_mothers'], color: const Color(0xFFF59E0B)),
-          _row(Icons.currency_rupee_outlined, 'Annual Income', r['gross_annual_income'], color: const Color(0xFFF59E0B)),
+          _row(Icons.man_outlined, "Father's Name", r['fathers_name'], color: const Color(0xFFC99454)),
+          _row(Icons.work_outline, "Father's Occupation", r['fathers_occupation'], color: const Color(0xFFC99454)),
+          _row(Icons.phone_outlined, "Father's Mobile", r['father_mobile_no'], color: const Color(0xFFC99454)),
+          _row(Icons.email_outlined, "Father's Email", r['email_id_fathers'], color: const Color(0xFFC99454)),
+          _row(Icons.woman_outlined, "Mother's Name", r['mothers_name'], color: const Color(0xFFC99454)),
+          _row(Icons.work_outline, "Mother's Occupation", r['mothers_occupation'], color: const Color(0xFFC99454)),
+          _row(Icons.phone_outlined, "Mother's Mobile", r['mother_mobile_no'], color: const Color(0xFFC99454)),
+          _row(Icons.email_outlined, "Mother's Email", r['email_id_mothers'], color: const Color(0xFFC99454)),
+          _row(Icons.currency_rupee_outlined, 'Annual Income', r['gross_annual_income'], color: const Color(0xFFC99454)),
         ],
       ),
       _infoSectionCard(
         title: 'Local Guardian',
         icon: Icons.shield_outlined,
-        accentColor: const Color(0xFF8B5CF6),
+        accentColor: const Color(0xFF0A7C82),
         rows: [
-          _row(Icons.person_outline, 'Name', r['guardian_full_name'], color: const Color(0xFF8B5CF6)),
-          _row(Icons.diversity_1_outlined, 'Relationship', r['guardian_relationship_with_student'], color: const Color(0xFF8B5CF6)),
-          _row(Icons.phone_outlined, 'Mobile', r['guardian_mobile_no'], color: const Color(0xFF8B5CF6)),
-          _row(Icons.email_outlined, 'Email', r['guardian_email_id'], color: const Color(0xFF8B5CF6)),
-          _row(Icons.business_outlined, 'Company', r['guardian_working_comapany'], color: const Color(0xFF8B5CF6)),
-          _row(Icons.home_outlined, 'Address', r['guardian_address'], color: const Color(0xFF8B5CF6)),
-          _row(Icons.location_city_outlined, 'City', r['guardian_city'], color: const Color(0xFF8B5CF6)),
-          _row(Icons.flag_outlined, 'State', r['guardian_state'], color: const Color(0xFF8B5CF6)),
+          _row(Icons.person_outline, 'Name', r['guardian_full_name'], color: const Color(0xFF0A7C82)),
+          _row(Icons.diversity_1_outlined, 'Relationship', r['guardian_relationship_with_student'], color: const Color(0xFF0A7C82)),
+          _row(Icons.phone_outlined, 'Mobile', r['guardian_mobile_no'], color: const Color(0xFF0A7C82)),
+          _row(Icons.email_outlined, 'Email', r['guardian_email_id'], color: const Color(0xFF0A7C82)),
+          _row(Icons.business_outlined, 'Company', r['guardian_working_comapany'], color: const Color(0xFF0A7C82)),
+          _row(Icons.home_outlined, 'Address', r['guardian_address'], color: const Color(0xFF0A7C82)),
+          _row(Icons.location_city_outlined, 'City', r['guardian_city'], color: const Color(0xFF0A7C82)),
+          _row(Icons.flag_outlined, 'State', r['guardian_state'], color: const Color(0xFF0A7C82)),
         ],
       ),
     ];
@@ -934,30 +945,30 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
         _infoSectionCard(
           title: 'Articleship Details',
           icon: Icons.work_history_outlined,
-          accentColor: const Color(0xFF6366F1),
+          accentColor: const Color(0xFF2B5278),
           rows: [
-            _row(Icons.numbers_outlined, 'Registration No.', r['articlship_registration_no'], color: const Color(0xFF6366F1)),
-            _row(Icons.apartment_outlined, 'Firm Name', r['firm_name'], color: const Color(0xFF6366F1)),
-            _row(Icons.numbers_outlined, 'CA Firm Reg. No.', r['ca_firm_registration_no'], color: const Color(0xFF6366F1)),
-            _row(Icons.home_work_outlined, 'CA Firm Address', r['ca_firm_address'], color: const Color(0xFF6366F1)),
-            _row(Icons.person_outline, 'Principal CA', r['name_of_principal_chartered_account'], color: const Color(0xFF6366F1)),
-            _row(Icons.phone_outlined, 'Principal CA Mobile', r['principal_ca_mobile_no'], color: const Color(0xFF6366F1)),
-            _row(Icons.email_outlined, 'Principal CA Email', r['principal_ca_email_id'], color: const Color(0xFF6366F1)),
-            _row(Icons.date_range_outlined, 'Working From', r['working_with_current_ca_from_date'], color: const Color(0xFF6366F1)),
-            _row(Icons.date_range_outlined, 'Working To', r['working_with_current_ca_to_date'], color: const Color(0xFF6366F1)),
-            _row(Icons.school_outlined, 'Articleship Period From', r['educational_year_from_date'], color: const Color(0xFF6366F1)),
-            _row(Icons.school_outlined, 'Articleship Period To', r['educational_year_to_date'], color: const Color(0xFF6366F1)),
+            _row(Icons.numbers_outlined, 'Registration No.', r['articlship_registration_no'], color: const Color(0xFF2B5278)),
+            _row(Icons.apartment_outlined, 'Firm Name', r['firm_name'], color: const Color(0xFF2B5278)),
+            _row(Icons.numbers_outlined, 'CA Firm Reg. No.', r['ca_firm_registration_no'], color: const Color(0xFF2B5278)),
+            _row(Icons.home_work_outlined, 'CA Firm Address', r['ca_firm_address'], color: const Color(0xFF2B5278)),
+            _row(Icons.person_outline, 'Principal CA', r['name_of_principal_chartered_account'], color: const Color(0xFF2B5278)),
+            _row(Icons.phone_outlined, 'Principal CA Mobile', r['principal_ca_mobile_no'], color: const Color(0xFF2B5278)),
+            _row(Icons.email_outlined, 'Principal CA Email', r['principal_ca_email_id'], color: const Color(0xFF2B5278)),
+            _row(Icons.date_range_outlined, 'Working From', r['working_with_current_ca_from_date'], color: const Color(0xFF2B5278)),
+            _row(Icons.date_range_outlined, 'Working To', r['working_with_current_ca_to_date'], color: const Color(0xFF2B5278)),
+            _row(Icons.school_outlined, 'Articleship Period From', r['educational_year_from_date'], color: const Color(0xFF2B5278)),
+            _row(Icons.school_outlined, 'Articleship Period To', r['educational_year_to_date'], color: const Color(0xFF2B5278)),
           ],
         ),
       _infoSectionCard(
         title: 'CA Final Exam',
         icon: Icons.event_note_outlined,
-        accentColor: const Color(0xFFFB923C),
+        accentColor: const Color(0xFFB5652F),
         rows: [
-          _row(Icons.looks_one_outlined, 'Group 1 Month', r['ca_final_group_one_month'], color: const Color(0xFFFB923C)),
-          _row(Icons.looks_one_outlined, 'Group 1 Year', r['ca_final_group_one_year'], color: const Color(0xFFFB923C)),
-          _row(Icons.looks_two_outlined, 'Group 2 Month', r['ca_final_group_two_month'], color: const Color(0xFFFB923C)),
-          _row(Icons.looks_two_outlined, 'Group 2 Year', r['ca_final_group_two_year'], color: const Color(0xFFFB923C)),
+          _row(Icons.looks_one_outlined, 'Group 1 Month', r['ca_final_group_one_month'], color: const Color(0xFFB5652F)),
+          _row(Icons.looks_one_outlined, 'Group 1 Year', r['ca_final_group_one_year'], color: const Color(0xFFB5652F)),
+          _row(Icons.looks_two_outlined, 'Group 2 Month', r['ca_final_group_two_month'], color: const Color(0xFFB5652F)),
+          _row(Icons.looks_two_outlined, 'Group 2 Year', r['ca_final_group_two_year'], color: const Color(0xFFB5652F)),
         ],
       ),
     ];
@@ -979,12 +990,12 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
         _infoSectionCard(
           title: 'Recommendation',
           icon: Icons.recommend_outlined,
-          accentColor: const Color(0xFF10B981),
+          accentColor: const Color(0xFF0A7C82),
           rows: [
-            _row(Icons.diversity_3_outlined, 'Recommended By', _recommendation(r), color: const Color(0xFF10B981)),
-            _row(Icons.home_outlined, 'Introducer Address', r['introducer_address'], color: const Color(0xFF10B981)),
-            _row(Icons.phone_outlined, 'Introducer Mobile', r['introducer_mobile_no'], color: const Color(0xFF10B981)),
-            _row(Icons.email_outlined, 'Introducer Email', r['introducer_email_id'], color: const Color(0xFF10B981)),
+            _row(Icons.diversity_3_outlined, 'Recommended By', _recommendation(r), color: const Color(0xFF0A7C82)),
+            _row(Icons.home_outlined, 'Introducer Address', r['introducer_address'], color: const Color(0xFF0A7C82)),
+            _row(Icons.phone_outlined, 'Introducer Mobile', r['introducer_mobile_no'], color: const Color(0xFF0A7C82)),
+            _row(Icons.email_outlined, 'Introducer Email', r['introducer_email_id'], color: const Color(0xFF0A7C82)),
           ],
         ),
       ],
@@ -998,7 +1009,7 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
         _sectionCard(
           title: 'Admission Questionnaire',
           icon: Icons.quiz_outlined,
-          accentColor: const Color(0xFFF43F5E),
+          accentColor: const Color(0xFFB5652F),
           children: [
             for (final q in _questions) ...[
               Text(q.value,
@@ -1042,7 +1053,7 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
   /// "Assigned To" (`assigned_to`, a res.users relation) — pre-filled
   /// with the logged-in interviewer even before the record has ever
   /// been saved, since that's exactly what gets written the moment
-  /// marks are entered (mirrors Odoo's own onchange behaviour). Once the
+  /// the interview is submitted. Once the
   /// record actually has a saved value, that value is shown instead.
   Widget _buildAssignedToRow(Map<String, dynamic> r) {
     final assignedName = _has(r['assigned_to']) ? _val(r['assigned_to']) : _loggedInUserName;
@@ -1051,15 +1062,15 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: _brandPurple.withOpacity(0.08),
+        color: _brandTeal.withOpacity(0.08),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _brandPurple.withOpacity(0.25)),
+        border: Border.all(color: _brandTeal.withOpacity(0.25)),
       ),
       child: Row(
         children: [
           CircleAvatar(
             radius: 18,
-            backgroundColor: _brandPurple,
+            backgroundColor: _brandTeal,
             child: Text(assignedName[0].toUpperCase(),
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
           ),
@@ -1078,82 +1089,365 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
               ],
             ),
           ),
-          Icon(Icons.verified_user_outlined, size: 18, color: _brandPurple.withOpacity(0.6)),
+          Icon(Icons.verified_user_outlined, size: 18, color: _brandTeal.withOpacity(0.6)),
         ],
       ),
     );
   }
 
-  Widget _buildAssessmentTab(Map<String, dynamic> r, bool isWide) {
+  /// An icon badge with a small label above its value.
+  Widget _infoTile(IconData icon, String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.07),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.18)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              gradient:
+                  LinearGradient(colors: [color.withOpacity(0.72), color]),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 15, color: Colors.white),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary)),
+                const SizedBox(height: 2),
+                Text(value.isEmpty ? '—' : value,
+                    style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Two tiles side by side, both as tall as the taller one.
+  Widget _tilePair(Widget left, Widget right) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 8),
+          Expanded(child: right),
+        ],
+      ),
+    );
+  }
+
+  Widget _groupHeading(String text, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Container(
+              width: 4,
+              height: 14,
+              decoration: BoxDecoration(
+                  color: color, borderRadius: BorderRadius.circular(4))),
+          const SizedBox(width: 7),
+          Text(text.toUpperCase(),
+              style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: color)),
+        ],
+      ),
+    );
+  }
+
+  Widget _spaced(List<Widget> children) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          children[i],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPersonalSummary(Map<String, dynamic> r, bool isWide) {
+    String upper(String field) => _val(r[field]).toUpperCase();
+    final address = [upper('personal_city'), upper('personal_state_name')]
+        .where((p) => p.isNotEmpty)
+        .join(', ');
+    final recommendation = [
+      if (r['commitee_member_as_recommendation'] == true)
+        'Committee Member: ${upper('commitee_member_id')}',
+      if (r['donor_as_recommendation'] == true) 'Donor: ${upper('donor_id')}',
+      if (r['introducer_as_recommendation'] == true)
+        'Introducer: ${upper('introducer_name')}',
+    ].join('\n');
+
+    const pink = Color(0xFFAA7540);
+    const indigo = Color(0xFF2B5278);
+    const teal = Color(0xFF0C6B72);
+
+    final student = _spaced([
+      _groupHeading('Student', pink),
+      _infoTile(Icons.person_outline, 'Name', _fullName(r), pink),
+      _infoTile(Icons.man_outlined, 'Father Name', _val(r['fathers_name']), pink),
+      _infoTile(Icons.home_outlined, 'Address', address, pink),
+      _tilePair(
+        _infoTile(Icons.currency_rupee_outlined, 'Annual Income',
+            _val(r['gross_annual_income']), pink),
+        _infoTile(Icons.place_outlined, 'Native Place In Rajasthan',
+            _val(r['x_native_place']), pink),
+      ),
+    ]);
+    final admission = _spaced([
+      _groupHeading('Admission', indigo),
+      _tilePair(
+        _infoTile(Icons.king_bed_outlined, 'Admission Seat Type',
+            _val(r['hostel_seat_type']), indigo),
+        _infoTile(Icons.card_giftcard_outlined, 'Need of Scholarship',
+            _val(r['scholarship_required']), indigo),
+      ),
+      _infoTile(Icons.recommend_outlined, 'Recommendation Details',
+          recommendation, indigo),
+      _infoTile(Icons.apartment_outlined, 'Articleship Firm Name',
+          upper('firm_name'), indigo),
+    ]);
+    final guardian = _spaced([
+      _groupHeading('Local Guardian', teal),
+      _infoTile(Icons.shield_outlined, 'Guardian Name',
+          upper('guardian_full_name'), teal),
+      _tilePair(
+        _infoTile(Icons.diversity_1_outlined, 'Guardian Relationship',
+            _val(r['guardian_relationship_with_student']), teal),
+        _infoTile(Icons.business_outlined, 'Guardian Working Company',
+            upper('guardian_working_comapany'), teal),
+      ),
+    ]);
+
+    return _sectionCard(
+      title: 'Personal Details',
+      icon: Icons.badge_outlined,
+      accentColor: pink,
+      children: [
+        if (isWide)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: student),
+              const SizedBox(width: 14),
+              Expanded(child: _spaced([admission, guardian])),
+            ],
+          )
+        else
+          _spaced([student, admission, guardian]),
+      ],
+    );
+  }
+
+  Widget _buildIpcSummary(Map<String, dynamic> r) {
+    final average = double.tryParse(_val(r['ipcc_average'])) ?? 0;
+    final rank = _val(r['ipc_inter_rank']);
+    final single = _val(r['passed_single_attempt']);
+    String orDash(String v) => v.isEmpty ? '—' : v;
+
+    Widget group(String title, String prefix, List<Color> colors) {
+      final percent =
+          double.tryParse(_val(r['${prefix}percentage'])) ?? 0;
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+              colors: colors,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+                color: colors.last.withOpacity(0.30),
+                blurRadius: 10,
+                offset: const Offset(0, 5)),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title,
+                style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8)),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                  _has(r['${prefix}percentage'])
+                      ? '${_decimal2(r['${prefix}percentage'])}%'
+                      : '—',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800)),
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: (percent / 100).clamp(0.0, 1.0),
+                minHeight: 6,
+                color: Colors.white,
+                backgroundColor: Colors.white.withOpacity(0.28),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+                '${orDash(_val(r['${prefix}obtainmarkstotal']))} / '
+                '${orDash(_val(r['${prefix}totalmarkstotal']))} marks',
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700)),
+          ],
+        ),
+      );
+    }
+
+    return _sectionCard(
+      title: 'IPC/Inter Details',
+      icon: Icons.school_outlined,
+      accentColor: const Color(0xFF2B5278),
+      children: [
+        Center(
+          child: SizedBox(
+            width: 132,
+            height: 132,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CircularProgressIndicator(
+                    value: (average / 100).clamp(0.0, 1.0),
+                    strokeWidth: 12,
+                    strokeCap: StrokeCap.round,
+                    color: _brandTeal,
+                    backgroundColor: _brandTeal.withOpacity(0.14),
+                  ),
+                ),
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                          _has(r['ipcc_average'])
+                              ? '${_decimal2(r['ipcc_average'])}%'
+                              : '—',
+                          style: const TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              color: _brandNavy)),
+                      const Text('Average',
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textSecondary)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _tilePair(
+          group('GROUP I', 'groupone',
+              const [Color(0xFF4A6D8C), Color(0xFF1F3A5F)]),
+          group('GROUP II', 'grouptwo',
+              const [Color(0xFF1A9AA0), Color(0xFF0C5D63)]),
+        ),
+        const SizedBox(height: 10),
+        _tilePair(
+          _infoTile(Icons.emoji_events_outlined, 'IPC/Inter Rank', rank,
+              const Color(0xFFC99454)),
+          _infoTile(
+              Icons.check_circle_outline,
+              'Passed in Single Attempt',
+              single,
+              single.toLowerCase() == 'no'
+                  ? AppColors.danger
+                  : AppColors.success),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInterviewerSheetTab(Map<String, dynamic> r, bool isWide) {
+    final done = [
+      _basicEligibility,
+      _localGuardian,
+      _introducerRecommendation,
+      _overallAssessment,
+    ].where((v) => v != null).length;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        _buildPersonalSummary(r, isWide),
+        _buildIpcSummary(r),
         _sectionCard(
           title: 'Interviewer Assessment',
           icon: Icons.fact_check_outlined,
-          accentColor: const Color(0xFF7C3AED),
+          accentColor: const Color(0xFF1F3A5F),
           children: [
             _buildAssignedToRow(r),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: done / 4,
+                minHeight: 8,
+                color: done == 4 ? AppColors.success : _brandTeal,
+                backgroundColor: _brandTeal.withOpacity(0.14),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text('$done of 4 answered',
+                style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary)),
+            const SizedBox(height: 14),
             _twoCol(
               isWide,
-              _labeledDropdown('Basic Eligibility', _basicEligibility, _eligibilityOptions,
-                  (v) => setState(() => _basicEligibility = v),
-                  isLast: true, required: true),
-              _labeledDropdown('Local Guardian', _localGuardian, _eligibilityOptions,
-                  (v) => setState(() => _localGuardian = v),
-                  isLast: true, required: true),
+              _labeledCheckboxes('Basic Eligibility', _basicEligibility, _eligibilityOptions,
+                  (v) => setState(() => _basicEligibility = v)),
+              _labeledCheckboxes('Local Guardian', _localGuardian, _eligibilityOptions,
+                  (v) => setState(() => _localGuardian = v)),
             ),
             const SizedBox(height: 14),
             _twoCol(
               isWide,
-              _labeledDropdown('Introducer/Recommendation', _introducerRecommendation,
-                  _eligibilityOptions, (v) => setState(() => _introducerRecommendation = v),
-                  isLast: true, required: true),
-              _labeledDropdown('Overall Assessment', _overallAssessment, _assessmentOptions,
-                  (v) => setState(() => _overallAssessment = v),
-                  isLast: true, required: true),
+              _labeledCheckboxes('Introducer/Recommendation', _introducerRecommendation,
+                  _eligibilityOptions, (v) => setState(() => _introducerRecommendation = v)),
+              _labeledCheckboxes('Overall Assessment', _overallAssessment, _assessmentOptions,
+                  (v) => setState(() => _overallAssessment = v)),
             ),
             const SizedBox(height: 14),
             _labeledField('Interviewer Comments', _commentsController, maxLines: 4, isLast: true),
-          ],
-        ),
-        _sectionCard(
-          title: 'Interview Marks',
-          icon: Icons.grade_outlined,
-          accentColor: _brandPurple,
-          children: [
-            _twoCol(
-              isWide,
-              _row(Icons.speed_outlined, 'Marks Range',
-                      _val(r['interviewer_mark_range']).isEmpty
-                          ? '0-100'
-                          : _val(r['interviewer_mark_range']),
-                      color: _brandPurple) ??
-                  const SizedBox.shrink(),
-              _labeledField('Interview Obtain Marks', _marksController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  isLast: true,
-                  required: true),
-            ),
-            const SizedBox(height: 14),
-            // CGPA is the interviewer's own weighted score — it's kept
-            // hidden until the interview has actually been submitted
-            // (state moves to "Approved By Interviewer"), rather than
-            // shown as a running/unofficial number beforehand.
-            if (_state == 'Approved By Interviewer')
-              _twoCol(
-                isWide,
-                _row(Icons.percent_outlined, 'Academic %', '${_decimal2(r['ipcc_average'])}%',
-                        color: _brandPurple) ??
-                    const SizedBox.shrink(),
-                _row(Icons.emoji_events_outlined, 'CGPA', _decimal2(_cgpaDisplay ?? r['cgpa']),
-                        color: _brandPurple) ??
-                    const SizedBox.shrink(),
-              )
-            else
-              _row(Icons.percent_outlined, 'Academic %', '${_decimal2(r['ipcc_average'])}%',
-                      color: _brandPurple) ??
-                  const SizedBox.shrink(),
           ],
         ),
       ],
@@ -1251,7 +1545,7 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
       color = AppColors.success;
     } else if (score >= 55) {
       label = 'Promising';
-      color = const Color(0xFFF59E0B);
+      color = const Color(0xFFC99454);
     } else {
       label = 'Needs Review';
       color = AppColors.danger;
@@ -1263,7 +1557,7 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
         _sectionCard(
           title: 'AI Profile Ranking',
           icon: Icons.auto_awesome_outlined,
-          accentColor: _brandPurple,
+          accentColor: _brandTeal,
           children: [
             Center(
               child: SizedBox(
@@ -1307,16 +1601,16 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
             ),
             const SizedBox(height: 20),
             _aiFactorBar('Academic Performance (40%)', Icons.school_outlined, profile.academicAvg,
-                const Color(0xFF3B82F6), '${profile.academicAvg.toStringAsFixed(2)}%'),
+                const Color(0xFF3B6088), '${profile.academicAvg.toStringAsFixed(2)}%'),
             _aiFactorBar('IPC/Inter Rank Holder (15%)', Icons.emoji_events_outlined,
-                profile.isRankHolder ? 100 : 0, const Color(0xFFF59E0B), profile.isRankHolder ? 'Yes' : 'No'),
+                profile.isRankHolder ? 100 : 0, const Color(0xFFC99454), profile.isRankHolder ? 'Yes' : 'No'),
             _aiFactorBar('Passed in Single Attempt (15%)', Icons.check_circle_outline,
                 profile.passedSingle ? 100 : 0, AppColors.success, profile.passedSingle ? 'Yes' : 'No'),
             _aiFactorBar(
                 'Questionnaire Engagement (30%)',
                 Icons.quiz_outlined,
                 profile.completeness,
-                _brandPurple,
+                _brandTeal,
                 '${profile.answered}/${profile.total} answered'),
             const SizedBox(height: 4),
             Container(
@@ -1385,12 +1679,12 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white)),
               ],
             ),
-            backgroundColor: _brandPurple,
+            backgroundColor: _brandTeal,
             foregroundColor: Colors.white,
             flexibleSpace: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [_brandPurple, _brandPurpleDark],
+                  colors: [_brandTeal, _brandNavy],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -1440,7 +1734,7 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
                       borderRadius: BorderRadius.circular(14),
                       boxShadow: [
                         BoxShadow(
-                            color: _brandPurple.withOpacity(0.10),
+                            color: _brandTeal.withOpacity(0.10),
                             blurRadius: 10,
                             offset: const Offset(0, 4)),
                       ],
@@ -1448,31 +1742,31 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
                     child: TabBar(
                       controller: _tabController,
                       isScrollable: true,
-                      labelColor: _brandPurpleDark,
+                      labelColor: _brandNavy,
                       unselectedLabelColor: AppColors.textSecondary,
-                      indicatorColor: _brandPurple,
+                      indicatorColor: _brandTeal,
                       indicatorWeight: 3,
                       labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                       unselectedLabelStyle:
                           const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                       tabs: [
                         const Tab(
-                            icon: Icon(Icons.badge_outlined, size: 20, color: _brandPurple), text: 'Profile'),
+                            icon: Icon(Icons.fact_check_outlined, size: 20, color: Color(0xFF1F3A5F)),
+                            text: 'Interviewer Sheet'),
                         const Tab(
-                            icon: Icon(Icons.family_restroom_outlined, size: 20, color: Color(0xFFF59E0B)),
+                            icon: Icon(Icons.badge_outlined, size: 20, color: _brandTeal), text: 'Profile'),
+                        const Tab(
+                            icon: Icon(Icons.family_restroom_outlined, size: 20, color: Color(0xFFC99454)),
                             text: 'Family'),
                         const Tab(
-                            icon: Icon(Icons.school_outlined, size: 20, color: Color(0xFF6366F1)),
+                            icon: Icon(Icons.school_outlined, size: 20, color: Color(0xFF2B5278)),
                             text: 'Academics'),
                         const Tab(
-                            icon: Icon(Icons.recommend_outlined, size: 20, color: Color(0xFF10B981)),
+                            icon: Icon(Icons.recommend_outlined, size: 20, color: Color(0xFF0A7C82)),
                             text: 'Recommendation'),
                         const Tab(
-                            icon: Icon(Icons.quiz_outlined, size: 20, color: Color(0xFFF43F5E)),
+                            icon: Icon(Icons.quiz_outlined, size: 20, color: Color(0xFFB5652F)),
                             text: 'Questionnaire'),
-                        const Tab(
-                            icon: Icon(Icons.fact_check_outlined, size: 20, color: Color(0xFF7C3AED)),
-                            text: 'Assessment & Marks'),
                         Tab(
                           icon: Stack(
                             clipBehavior: Clip.none,
@@ -1503,12 +1797,12 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
                     child: TabBarView(
                       controller: _tabController,
                       children: [
+                        _buildInterviewerSheetTab(r, isWide),
                         _buildProfileTab(r, isWide),
                         _buildFamilyTab(r, isWide),
                         _buildAcademicsTab(r, isWide),
                         _buildRecommendationTab(r),
                         _buildQuestionnaireTab(),
-                        _buildAssessmentTab(r, isWide),
                         _buildAiProfileTab(r),
                       ],
                     ),
@@ -1534,7 +1828,9 @@ class _InterviewSheetScreenState extends State<InterviewSheetScreen>
                       height: 48,
                       child: ElevatedButton(
                         onPressed: _saving ? null : _finalSubmit,
-                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.success),
+                        style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.success,
+                            foregroundColor: Colors.white),
                         child: _saving
                             ? const SizedBox(
                                 height: 18,
@@ -1568,13 +1864,13 @@ class _CelebrationDialogState extends State<_CelebrationDialog>
   late final AnimationController _controller;
 
   static const List<Color> _rainbow = [
-    Color(0xFFEF4444),
-    Color(0xFFF59E0B),
+    Color(0xFFB5652F),
+    Color(0xFFC99454),
     Color(0xFFFACC15),
     Color(0xFF22C55E),
-    Color(0xFF3B82F6),
-    Color(0xFF8B5CF6),
-    Color(0xFFEC4899),
+    Color(0xFF3B6088),
+    Color(0xFF0A7C82),
+    Color(0xFFAA7540),
   ];
 
   @override

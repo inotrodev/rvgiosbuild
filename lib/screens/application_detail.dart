@@ -307,14 +307,14 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF6C3EC9), Color(0xFFEC4899), Color(0xFFF59E0B)],
+          colors: [Color(0xFF2B4465), Color(0xFF0A7C82), Color(0xFFC99454)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-              color: const Color(0xFF6C3EC9).withOpacity(0.35), blurRadius: 20, offset: const Offset(0, 10)),
+              color: const Color(0xFF2B4465).withOpacity(0.35), blurRadius: 20, offset: const Offset(0, 10)),
         ],
       ),
       child: ClipRRect(
@@ -418,7 +418,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
         _sectionCard(
           title: 'Personal Details',
           icon: Icons.badge_outlined,
-          accentColor: const Color(0xFFEC4899),
+          accentColor: const Color(0xFF0A7C82),
           rows: _clean([
             _row('Date of Birth', r['date_of_birth']),
             _row('Age', r['age']),
@@ -453,7 +453,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
         _sectionCard(
           title: 'Parent Details',
           icon: Icons.family_restroom_outlined,
-          accentColor: const Color(0xFFF59E0B),
+          accentColor: const Color(0xFFC99454),
           rows: _clean([
             _row("Father's Name", r['fathers_name']),
             _row("Father's Occupation", r['fathers_occupation']),
@@ -469,7 +469,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
         _sectionCard(
           title: 'Local Guardian',
           icon: Icons.shield_outlined,
-          accentColor: const Color(0xFF8B5CF6),
+          accentColor: const Color(0xFF0A7C82),
           rows: _clean([
             _row('Name', r['guardian_full_name']),
             _row('Relationship', r['guardian_relationship_with_student']),
@@ -494,7 +494,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
           _sectionCard(
             title: 'Articleship Details',
             icon: Icons.work_history_outlined,
-            accentColor: const Color(0xFF6366F1),
+            accentColor: const Color(0xFF2B5278),
             rows: _clean([
               _row('Registration No.', r['articlship_registration_no']),
               _row('Firm Name', r['firm_name']),
@@ -616,7 +616,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
       _sectionCard(
         title: 'Interviewer Assessment',
         icon: Icons.fact_check_outlined,
-        accentColor: const Color(0xFF7C3AED),
+        accentColor: const Color(0xFF1F3A5F),
         rows: _clean([
           _row('Basic Eligibility', r['x_basic_eligibilty']),
           _row('Local Guardian', r['x_local_guardian']),
@@ -659,7 +659,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF2D1B69), Color(0xFF6C3EC9), Color(0xFF1E9FE0)],
+          colors: [Color(0xFF152238), Color(0xFF2B4465), Color(0xFF1E9FE0)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -675,7 +675,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                 width: 220,
                 height: 220,
                 decoration:
-                    BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFEC4899).withOpacity(0.35)),
+                    BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF0A7C82).withOpacity(0.35)),
               ),
             ),
           ),
@@ -688,7 +688,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                 width: 200,
                 height: 200,
                 decoration:
-                    BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFF59E0B).withOpacity(0.30)),
+                    BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFC99454).withOpacity(0.30)),
               ),
             ),
           ),

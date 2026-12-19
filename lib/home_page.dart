@@ -556,7 +556,7 @@ class _HomePageState extends State<HomePage> {
             icon: Icons.dashboard_customize_outlined,
             title: 'Admission Dashboard',
             subtitle: 'Applications, approvals & stats',
-            gradientColors: const [Color(0xFF6C3EC9), Color(0xFF34206B)],
+            gradientColors: const [Color(0xFF2B4465), Color(0xFF152238)],
             badge: 'ADMIN',
             onTap: () {
               Navigator.push(context,
@@ -641,7 +641,7 @@ class _HomePageState extends State<HomePage> {
                               icon: Icons.dashboard_customize_outlined,
                               title: 'Admission Dashboard',
                               subtitle: 'Applications, approvals & stats',
-                              gradientColors: const [Color(0xFF6C3EC9), Color(0xFF34206B)],
+                              gradientColors: const [Color(0xFF2B4465), Color(0xFF152238)],
                               badge: 'ADMIN',
                               onTap: () {
                                 Navigator.push(
@@ -726,7 +726,7 @@ class _HomePageState extends State<HomePage> {
                       icon: Icons.assignment_outlined,
                       title: 'Leave',
                       subtitle: 'Apply & track',
-                      gradientColors: const [Color(0xFF35B4EA), Color(0xFF1D7FC4)],
+                      gradientColors: const [Color(0xFF0F8A90), Color(0xFF1F3A5F)],
                       onTap: () {
                         Navigator.push(context,
                             MaterialPageRoute(builder: (_) => LeaveScreen(client: orpc)));
@@ -769,7 +769,7 @@ class _HomePageState extends State<HomePage> {
                           icon: Icons.receipt_long_outlined,
                           title: 'Payments',
                           subtitle: hasDue ? 'You have dues' : 'View invoices',
-                          gradientColors: const [Color(0xFF7C3AED), Color(0xFF4C1D95)],
+                          gradientColors: const [Color(0xFF1F3A5F), Color(0xFF152238)],
                           badge: hasDue ? 'DUE' : null,
                           onTap: () {
                             Navigator.push(context,
